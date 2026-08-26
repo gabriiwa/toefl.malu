@@ -1,0 +1,52 @@
+export type TestSection = 'reading' | 'listening' | 'writing' | 'speaking';
+export type TestBlueprint = {
+  id: string; name: string; kind: 'diagnostic' | 'mini' | 'half' | 'full' | 'section'; version: string;
+  adaptive: boolean; approximateMinutes: number;
+  sections: Array<{ section: TestSection; approximateMinutes: number; approximateItems: number; modules: Array<{
+    taskType: string; itemRange: [number, number]; difficultyMix: Record<'foundation' | 'standard' | 'advanced', number>;
+    replayLimit?: number; preparationSeconds?: number; responseSeconds?: number;
+  }> }>;
+};
+const mix = { foundation: 0.2, standard: 0.55, advanced: 0.25 };
+export const fullTest2026: TestBlueprint = {
+  id: 'toefl-ibt-2026-full-v1', name: 'Full 2026 TOEFL iBT simulation', kind: 'full', version: '2026.1', adaptive: true, approximateMinutes: 120,
+  sections: [
+    { section: 'reading', approximateMinutes: 30, approximateItems: 50, modules: [
+      { taskType: 'complete-the-words', itemRange: [16, 18], difficultyMix: mix },
+      { taskType: 'read-in-daily-life', itemRange: [14, 16], difficultyMix: mix },
+      { taskType: 'academic-passage', itemRange: [16, 18], difficultyMix: mix },
+    ] },
+    { section: 'listening', approximateMinutes: 29, approximateItems: 47, modules: [
+      { taskType: 'choose-a-response', itemRange: [12, 14], difficultyMix: mix, replayLimit: 0 },
+      { taskType: 'conversation', itemRange: [10, 12], difficultyMix: mix, replayLimit: 0 },
+      { taskType: 'announcement', itemRange: [9, 11], difficultyMix: mix, replayLimit: 0 },
+      { taskType: 'academic-talk', itemRange: [12, 14], difficultyMix: mix, replayLimit: 0 },
+    ] },
+    { section: 'writing', approximateMinutes: 23, approximateItems: 12, modules: [
+      { taskType: 'build-a-sentence', itemRange: [8, 10], difficultyMix: mix },
+      { taskType: 'email', itemRange: [1, 1], difficultyMix: mix },
+      { taskType: 'academic-discussion', itemRange: [1, 1], difficultyMix: mix },
+    ] },
+    { section: 'speaking', approximateMinutes: 8, approximateItems: 11, modules: [
+      { taskType: 'listen-and-repeat', itemRange: [6, 7], difficultyMix: mix, replayLimit: 0, preparationSeconds: 3, responseSeconds: 12 },
+      { taskType: 'interview', itemRange: [4, 5], difficultyMix: mix, replayLimit: 0, preparationSeconds: 15, responseSeconds: 45 },
+    ] },
+  ],
+};
+export const halfTest2026: TestBlueprint = {
+  ...fullTest2026, id: 'toefl-ibt-2026-half-v1', name: 'Half-length 2026 TOEFL iBT simulation', kind: 'half', approximateMinutes: 60,
+  sections: fullTest2026.sections.map((section) => ({ ...section, approximateMinutes: Math.max(4, Math.round(section.approximateMinutes / 2)),
+    approximateItems: Math.max(5, Math.round(section.approximateItems / 2)), modules: section.modules.map((module) => ({ ...module,
+      itemRange: [Math.max(1, Math.floor(module.itemRange[0] / 2)), Math.max(1, Math.ceil(module.itemRange[1] / 2))] })) })),
+};
+export const diagnostic2026: TestBlueprint = { ...halfTest2026, id: 'toefl-ibt-2026-diagnostic-v1', name: 'Four-skill diagnostic', kind: 'diagnostic', approximateMinutes: 35 };
+export const fullTestB2026: TestBlueprint = {
+  ...fullTest2026,
+  id: 'toefl-ibt-2026-full-b-v1',
+  name: 'Full 2026 TOEFL iBT simulation B',
+  sections: fullTest2026.sections.map((section) => ({
+    ...section,
+    modules: [...section.modules].reverse().map((module) => ({ ...module, difficultyMix: { foundation: 0.15, standard: 0.55, advanced: 0.3 } })),
+  })),
+};
+export const testBlueprints = [fullTest2026, fullTestB2026, halfTest2026, diagnostic2026];
