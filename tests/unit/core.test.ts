@@ -8,6 +8,14 @@ import { canAccessRecording, isActionAllowed, recoverAutosave } from '@/lib/simu
 import { speakingEvaluationSchema, writingEvaluationSchema } from '@/lib/ai/schemas';
 import { contentCounts, questionBank } from '@/content/seed';
 import { validateQuestionBank } from '@/lib/content-validator';
+import { mergeProfileState } from '@/lib/profile-state';
+
+describe('profile persistence', () => {
+  it('merges partial saves without erasing earlier fields', () => {
+    expect(mergeProfileState({ targetScore: 112, weeklyHours: 8 }, { largerText: true }))
+      .toEqual({ targetScore: 112, weeklyHours: 8, largerText: true });
+  });
+});
 
 describe('score calculations', () => {
   it('keeps every score on the 0–120 system', () => {
