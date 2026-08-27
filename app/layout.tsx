@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DM_Sans, Manrope } from 'next/font/google';
+import { engineManifest } from './engine-manifest';
 import './globals.css';
 
 const bodyFont = DM_Sans({ variable: '--font-body', subsets: ['latin'] });
@@ -22,6 +23,8 @@ export const metadata: Metadata = {
     images: ['/og.png'],
   },
 };
+
+void engineManifest;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

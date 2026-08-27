@@ -1,68 +1,116 @@
-import { expect, test } from '@playwright/test';
+import { expect, request as requestFactory, test } from '@playwright/test';
+import { questionBank } from '@/content';
 
-test('dashboard, practice, and diagnostic journey', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await expect(page.getByRole('heading', { name: 'Good morning, Malu.' })).toBeVisible();
-  await expect(page.getByText('106/120').first()).toBeVisible();
-  await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await expect(page).toHaveURL(/\/practice$/);
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.getByRole('button', { name: /It presents the central claim/ }).click();
+const baseURL = 'http://localhost:3000';
+async function signedInClient() {
+  const client = await requestFactory.newContext({ baseURL });
+  await client.get('/signin-with-chatgpt?return_to=/', { maxRedirects: 0 });
+  return client;
+}
+
+test('a clean account has an honest empty state and persists a practice mistake', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/signin-with-chatgpt?return_to=/');
+  await page.waitForURL('/');
+  await page.request.delete('/api/account');
+  await page.reload();
+  await expect(page.getByText('No estimate yet — take the diagnostic to set your baseline')).toBeVisible();
+
+  const questionPromise = page.waitForResponse((response) => response.url().includes('/api/questions?mode=practice'));
+  await page.goto('/practice');
+  const questionResponse = await questionPromise;
+  const served = await questionResponse.json() as { question: { id: string; options: Array<{ id: string }> } };
+  const source = questionBank.find((item) => item.id === served.question.id);
+  const wrong = served.question.options.find((option) => option.id !== source?.correctAnswer)?.id;
+  if (!wrong) throw new Error('No wrong option available for persistence journey');
+  await page.getByRole('button', { name: new RegExp(`^${wrong.toUpperCase()}`) }).click();
   await page.getByRole('button', { name: 'Submit answer' }).click();
-  await expect(page.getByText('Correct', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Dashboard' }).click();
-  await page.getByText('Complete the four-skill diagnostic').click();
-  await expect(page.getByRole('heading', { name: 'Find your true starting point' })).toBeVisible();
-  await page.getByRole('button', { name: /Begin diagnostic/ }).click();
-  await expect(page.getByText('Section 1 of 4')).toBeVisible();
-});
-
-test('speaking studio handles unavailable microphone permission', async ({ page, context }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
-  await context.clearPermissions(); await page.goto('/');
-  await page.getByRole('link', { name: 'Speaking studio', exact: true }).click();
-  await expect(page).toHaveURL(/\/speaking$/);
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.waitForTimeout(1000);
-  expect(errors).toEqual([]);
-  await page.getByRole('button', { name: /Test microphone/ }).click();
-  await expect(page.getByRole('alert')).toContainText(/permission|microphone/i);
-});
-
-test('formerly inactive controls now change the product state', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-
-  await page.getByRole('button', { name: 'Notifications' }).click();
-  await expect(page.getByText('12 vocabulary cards are ready for review.')).toBeVisible();
-  await page.getByRole('button', { name: 'Mark all read' }).click();
-  await expect(page.getByRole('status')).toContainText('marked as read');
-
-  await page.goto('/plan');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.getByRole('button', { name: /Adjust schedule/ }).click();
-  await page.getByLabel('Session length').selectOption('45');
-  await page.getByRole('button', { name: 'Save schedule' }).click();
-  await expect(page.getByRole('status')).toContainText('45-minute sessions');
-
-  await page.goto('/learn');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.getByRole('button', { name: 'Speaking', exact: true }).click();
-  await expect(page.getByText('Interview: Develop an Answer')).toBeVisible();
-  await expect(page.getByText('Write a Clear Email')).toHaveCount(0);
-
+  await expect(page.getByText('Review this distinction')).toBeVisible();
   await page.goto('/mistakes');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.getByRole('button', { name: 'Speaking', exact: true }).click();
-  await page.getByRole('button', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'Mark reviewed' }).click();
-  await expect(page.getByText('Reviewed', { exact: true })).toBeVisible();
+  await expect(page.getByText(source?.prompt ?? '')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(source?.prompt ?? '')).toBeVisible();
+  await context.close();
+});
 
-  await page.goto('/settings');
-  await expect(page.locator('main')).toHaveAttribute('data-hydrated', 'true');
-  await page.getByLabel('Larger interface text').check();
-  await expect(page.locator('main')).toHaveClass(/coach-large-text/);
+test('different diagnostic answer sets receive different persisted baselines', async () => {
+  const high = await signedInClient();
+  await high.delete('/api/account');
+
+  const bankResponse = await high.get('/api/questions?mode=diagnostic');
+  expect(bankResponse.ok()).toBeTruthy();
+  const bank = await bankResponse.json() as { questions: Array<{ id: string; section: string; options?: Array<{ id: string }> }> };
+
+  async function finishDiagnostic(client: typeof high, correct: boolean) {
+    const start = await client.post('/api/tests', { data: { action: 'start', blueprintId: 'toefl-ibt-2026-diagnostic-v1', strict: false } });
+    expect(start.ok()).toBeTruthy();
+    const attemptId = (await start.json() as { attempt: { id: string } }).attempt.id;
+    for (const item of bank.questions) {
+      const source = questionBank.find((question) => question.id === item.id);
+      const answer = item.options?.length
+        ? correct ? source?.correctAnswer : item.options.find((option) => option.id !== source?.correctAnswer)?.id
+        : 'This developed response addresses the situation with a clear explanation, a specific example, and a practical next step for the people involved.';
+      const response = await client.post('/api/responses', { data: { questionId: item.id, answer, attemptId, timeSpentSeconds: 30 } });
+      expect(response.ok(), `${item.id}: ${await response.text()}`).toBeTruthy();
+    }
+    const finish = await client.post('/api/diagnostic', { data: { attemptId } });
+    expect(finish.ok()).toBeTruthy();
+    return (await finish.json() as { prediction: { total: number } }).prediction.total;
+  }
+
+  const highScore = await finishDiagnostic(high, true);
+  await high.delete('/api/account');
+  const lowScore = await finishDiagnostic(high, false);
+  expect(highScore).toBeGreaterThan(lowScore);
+  const highRows = await high.get('/api/responses');
+  expect((await highRows.json() as { responses: unknown[] }).responses).toHaveLength(bank.questions.length);
+  await high.dispose();
+});
+
+test('strict attempt survives reload and locks the tutor on the server', async () => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const start = await client.post('/api/tests', { data: { action: 'start', blueprintId: 'toefl-ibt-2026-mini-v1', strict: true } });
+  expect(start.ok()).toBeTruthy();
+  const attempt = (await start.json() as { attempt: { id: string; expiresAt: string } }).attempt;
+  await client.put('/api/tests', { data: { attemptId: attempt.id, runtimeState: { questionIndex: 7, answers: { saved: 'b' } } } });
+  const resumed = await client.get('/api/tests');
+  const state = await resumed.json() as { attempt: { expires_at: string; runtime_state: { questionIndex: number } } };
+  expect(state.attempt.runtime_state.questionIndex).toBe(7);
+  expect(state.attempt.expires_at).toBe(attempt.expiresAt);
+  const tutor = await client.post('/api/tutor', { data: { message: 'Give me the answer.', activeTest: false, context: {} } });
+  expect(tutor.status()).toBe(423);
+  await client.dispose();
+});
+
+test('account deletion removes persisted data and every stored audio object', async () => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const upload = await client.post('/api/recordings', {
+    multipart: {
+      audio: { name: 'response.webm', mimeType: 'audio/webm', buffer: Buffer.alloc(1_024, 1) },
+      durationMs: '1000', storageConsent: 'true', trainingConsent: 'false',
+    },
+  });
+  expect(upload.status()).toBe(201);
+  const recording = await upload.json() as { id: string; playbackUrl: string };
+  expect((await client.get(recording.playbackUrl)).ok()).toBeTruthy();
+  const practice = questionBank.find((item) => item.options?.length === 4);
+  expect(practice).toBeTruthy();
+  await client.post('/api/responses', { data: { questionId: practice!.id, answer: practice!.correctAnswer, timeSpentSeconds: 10 } });
+  expect((await client.delete('/api/account')).ok()).toBeTruthy();
+  expect((await client.get(recording.playbackUrl)).status()).toBe(404);
+  expect((await client.get('/api/responses').then((response) => response.json()) as { responses: unknown[] }).responses).toEqual([]);
+  expect((await client.get('/api/recordings').then((response) => response.json()) as { recordings: unknown[] }).recordings).toEqual([]);
+  await client.dispose();
+});
+
+test('an unconfigured transcription provider refuses instead of fabricating text', async () => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const response = await client.post('/api/transcribe', { multipart: { audio: { name: 'response.webm', mimeType: 'audio/webm', buffer: Buffer.alloc(1_024, 1) } } });
+  expect(response.status()).toBe(503);
+  expect(await response.json()).toMatchObject({ configured: false });
+  await client.dispose();
 });

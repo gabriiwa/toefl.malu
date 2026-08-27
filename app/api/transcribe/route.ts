@@ -1,19 +1,48 @@
-import { env } from 'cloudflare:workers';
-import { z } from 'zod';
+import { getSpeechToTextProvider } from '@/lib/ai/providers';
+import { consumeRateLimit, requestUser, upsertUser } from '@/lib/server/database';
 
-const responseSchema = z.object({ transcript: z.string().min(1).max(8_000), words: z.array(z.unknown()).optional() });
 const MAX_BYTES = 12 * 1024 * 1024;
+const allowedTypes = new Set(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/mpeg']);
+
 export async function POST(request: Request) {
-  const form = await request.formData(); const audio = form.get('audio'); const expectedText = String(form.get('expectedText') ?? '').slice(0, 1_000);
-  if (!(audio instanceof File) || audio.size === 0 || audio.size > MAX_BYTES) return Response.json({ error: 'Audio must be between 1 byte and 12 MB.' }, { status: 400 });
-  if (!env.SPEECH_TO_TEXT_PROVIDER_URL || !env.SPEECH_TO_TEXT_API_KEY) {
-    return Response.json({ transcript: expectedText || 'Demo transcription requires configured speech-to-text for open responses.', words: [], mode: 'demo' });
+  const user = requestUser(request);
+  if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
+  if (!(await consumeRateLimit(user.id, 'transcribe', 10))) {
+    return Response.json({ error: 'Transcription limit reached. Try again in a minute.' }, { status: 429 });
   }
-  const upstream = new FormData(); upstream.append('audio', audio, audio.name); upstream.append('language', 'en'); upstream.append('timestamps', 'word');
+
+  const form = await request.formData();
+  const audio = form.get('audio');
+  if (!(audio instanceof File) || audio.size === 0 || audio.size > MAX_BYTES) {
+    return Response.json({ error: 'Audio must be between 1 byte and 12 MB.' }, { status: 400 });
+  }
+  const mimeType = audio.type.split(';')[0];
+  if (!allowedTypes.has(mimeType)) {
+    return Response.json({ error: 'Unsupported audio format.' }, { status: 400 });
+  }
+
+  const provider = getSpeechToTextProvider();
+  if (!provider) {
+    return Response.json(
+      { configured: false, error: 'Speech-to-text is not configured — feedback on this task is unavailable.' },
+      { status: 503 },
+    );
+  }
+
   try {
-    const response = await fetch(env.SPEECH_TO_TEXT_PROVIDER_URL, { method: 'POST', headers: { authorization: `Bearer ${env.SPEECH_TO_TEXT_API_KEY}` }, body: upstream, signal: AbortSignal.timeout(25_000) });
-    if (!response.ok) throw new Error('Speech provider failed');
-    const parsed = responseSchema.parse(await response.json());
-    return Response.json({ ...parsed, mode: 'provider' });
-  } catch { return Response.json({ error: 'Transcription failed. Replay the recording and try again.' }, { status: 502 }); }
+    await upsertUser(user);
+    const result = await provider.transcribe({ audio: await audio.arrayBuffer(), mimeType, languageHint: 'en' });
+    return Response.json({
+      configured: true,
+      transcript: result.text,
+      words: result.words ?? [],
+      provider: provider.metadata.provider,
+      model: provider.metadata.model,
+    });
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : 'Transcription failed. Replay the recording and try again.' },
+      { status: 502 },
+    );
+  }
 }

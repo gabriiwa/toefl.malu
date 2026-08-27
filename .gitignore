@@ -12,6 +12,7 @@
 /coverage
 /test-results/
 /playwright-report/
+/.playwright-browsers/
 
 # next.js
 /.next/
@@ -38,5 +39,6 @@ tsconfig.tsbuildinfo
 next-env.d.ts
 /dist/
 /.wrangler/
+/wrangler.local.jsonc
 /outputs/
 /work/

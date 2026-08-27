@@ -1,12 +1,27 @@
 import { z } from 'zod';
 import { getTutorProvider } from '@/lib/ai/providers';
+import { consumeRateLimit, hasActiveStrictAttempt, requestUser } from '@/lib/server/database';
 
-const schema = z.object({ message: z.string().min(1).max(4_000), activeTest: z.boolean().default(false), context: z.record(z.string(), z.unknown()).default({}) }).strict();
+const schema = z.object({
+  message: z.string().min(1).max(4_000),
+  context: z.record(z.string(), z.unknown()).default({}),
+}).strict();
+
 export async function POST(request: Request) {
+  const user = requestUser(request);
+  if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
+  if (await hasActiveStrictAttempt(user.id)) {
+    return Response.json({ error: 'Tutor is disabled during active tests.' }, { status: 423 });
+  }
+  if (!(await consumeRateLimit(user.id, 'tutor', 20))) {
+    return Response.json({ error: 'Tutor limit reached. Try again in a minute.' }, { status: 429 });
+  }
   const parsed = schema.safeParse(await request.json());
   if (!parsed.success) return Response.json({ error: 'Invalid tutor request.' }, { status: 400 });
-  if (parsed.data.activeTest) return Response.json({ error: 'Tutor is disabled during active tests.' }, { status: 423 });
-  const message = parsed.data.message.replaceAll('\0', '').trim();
-  try { return Response.json({ reply: await getTutorProvider().reply({ message, context: parsed.data.context }) }); }
-  catch { return Response.json({ error: 'The tutor is temporarily unavailable.' }, { status: 502 }); }
+  try {
+    const message = parsed.data.message.replaceAll('\0', '').trim();
+    return Response.json({ reply: await getTutorProvider().reply({ message, context: parsed.data.context }) });
+  } catch {
+    return Response.json({ error: 'The tutor is temporarily unavailable.' }, { status: 502 });
+  }
 }

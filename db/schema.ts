@@ -65,7 +65,8 @@ export const testBlueprints = sqliteTable('test_blueprints', {
 export const testAttempts = sqliteTable('test_attempts', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   blueprintId: text('blueprint_id').notNull().references(() => testBlueprints.id), mode: text('mode').notNull(),
-  status: text('status').notNull().default('in-progress'), startedAt: text('started_at').notNull(), submittedAt: text('submitted_at'),
+  status: text('status').notNull().default('in-progress'), startedAt: text('started_at').notNull(), expiresAt: text('expires_at').notNull(),
+  submittedAt: text('submitted_at'), runtimeState: text('runtime_state').notNull().default('{}'),
   totalScore: integer('total_score'), confidenceMin: integer('confidence_min'), confidenceMax: integer('confidence_max'),
   resultJson: text('result_json'), ...audit,
 }, (table) => [index('idx_test_attempts_user_started').on(table.userId, table.startedAt)]);
@@ -100,15 +101,37 @@ export const aiEvaluations = sqliteTable('ai_evaluations', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   responseId: text('response_id').references(() => studentResponses.id, { onDelete: 'cascade' }), evaluationType: text('evaluation_type').notNull(),
   provider: text('provider').notNull(), modelIdentifier: text('model_identifier').notNull(), rubricVersion: text('rubric_version').notNull(),
+  promptVersion: text('prompt_version').notNull(),
+  learningResponseId: text('learning_response_id'),
   resultJson: text('result_json').notNull(), estimatedScore: integer('estimated_score'), confidenceMin: integer('confidence_min'),
   confidenceMax: integer('confidence_max'), ...audit,
 }, (table) => [index('idx_evaluations_user_created').on(table.userId, table.createdAt)]);
 
 export const skillMastery = sqliteTable('skill_mastery', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  section: text('section').notNull(), skill: text('skill').notNull(), mastery: real('mastery').notNull().default(0),
-  evidenceCount: integer('evidence_count').notNull().default(0), nextReviewAt: text('next_review_at'), ...audit,
+  section: text('section').notNull(), skill: text('skill').notNull(), attempts: integer('attempts').notNull().default(0),
+  correct: real('correct').notNull().default(0), rollingAccuracy: real('rolling_accuracy').notNull().default(0),
+  mastery: real('mastery').notNull().default(0), level: text('level').notNull().default('unseen'),
+  evidenceCount: integer('evidence_count').notNull().default(0), lastPracticedAt: text('last_practiced_at'), nextReviewAt: text('next_review_at'), ...audit,
 }, (table) => [uniqueIndex('idx_mastery_user_skill').on(table.userId, table.section, table.skill)]);
+
+export const responses = sqliteTable('responses', {
+  id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  questionId: text('question_id').notNull(), section: text('section').notNull(), taskType: text('task_type').notNull(),
+  attemptId: text('attempt_id'), answerJson: text('answer_json').notNull(), isCorrect: integer('is_correct', { mode: 'boolean' }),
+  partialCredit: real('partial_credit'), timeSpentSeconds: integer('time_spent_seconds').notNull(), createdAt: text('created_at').notNull(),
+}, (table) => [index('idx_responses_user_created').on(table.userId, table.createdAt)]);
+
+export const scoreSnapshots = sqliteTable('score_snapshots', {
+  id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(), sourceId: text('source_id'), takenAt: text('taken_at').notNull(),
+  reading: integer('reading'), listening: integer('listening'), speaking: integer('speaking'), writing: integer('writing'),
+  total: integer('total').notNull(), confidenceLow: integer('confidence_low').notNull(), confidenceHigh: integer('confidence_high').notNull(),
+}, (table) => [index('idx_score_snapshots_user_taken').on(table.userId, table.takenAt)]);
+
+export const rateLimits = sqliteTable('rate_limits', {
+  key: text('key').primaryKey(), count: integer('count').notNull(), resetAt: integer('reset_at').notNull(),
+});
 
 export const mistakeNotebookEntries = sqliteTable('mistake_notebook_entries', {
   id: text('id').primaryKey(), userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

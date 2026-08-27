@@ -20,6 +20,9 @@ const CALLBACK_PATH = '/callback';
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   const requestHeaders = await headers();
+  const hostname = (requestHeaders.get('host') ?? '').split(':')[0].toLowerCase();
+  const trustedHost = hostname === 'localhost' || hostname === '127.0.0.1' || (hostname.endsWith('.chatgpt.site') && Boolean(requestHeaders.get('cf-ray')));
+  if (!trustedHost) return null;
   const userId = requestHeaders.get(USER_ID_HEADER);
   const email = requestHeaders.get(USER_EMAIL_HEADER);
   if (!userId || !email) return null;

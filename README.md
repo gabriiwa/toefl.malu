@@ -1,40 +1,56 @@
 # Malu’s TOEFL Coach
 
-A production-oriented TOEFL iBT study application for the January 2026 task structure. It includes identity-aware persistence, adaptive practice, lessons, a configurable diagnostic and simulator, MediaRecorder speaking practice, writing and speaking evaluation contracts, private audio storage, analytics, privacy controls, and original scalable seed content.
+An identity-aware TOEFL iBT practice application on OpenAI Sites. The product stores real responses in D1, updates skill mastery, computes account-specific score estimates, persists diagnostics and mock-test state, stores consented audio privately in R2, and keeps mistakes available for spaced review.
 
-All displayed score predictions are unofficial estimates on the 0–120 scale and are not produced, reviewed, or endorsed by ETS.
+All displayed predictions are unofficial estimates and are not produced, reviewed, or endorsed by ETS.
+
+## What is implemented
+
+- Server-scored adaptive practice with persisted responses and mistake entries.
+- A resumable four-skill diagnostic whose baseline depends on submitted answers.
+- Empty score states before evidence exists; raw accuracy stays separate from prediction.
+- D1-backed mastery, snapshots, rate limits, strict deadlines, and five-second mock autosave.
+- A typed original bank covering every current task type, plus vocabulary and grammar modules.
+- MediaRecorder capture, private R2 playback/deletion, separate storage and training consent records.
+- Optional named OpenAI adapters for transcription, text-to-speech, and schema-constrained evaluations.
+- Deterministic Listen-and-Repeat word alignment and mandatory verbatim-evidence validation.
+
+When `OPENAI_API_KEY` is absent, speech and scored AI feedback return `503 { configured: false }`. The interface explains that feedback is unavailable; it never fabricates a transcript or score.
 
 ## Local setup
 
-Requirements: Node.js 22.13 or newer.
+Requires Node.js 22.13 or newer.
 
-1. Copy `.env.example` to `.env.local` and keep optional provider values empty for the deterministic local evaluator.
-2. Install dependencies with `npm install`.
-3. Generate the D1 migration with `npm run db:generate` after schema changes.
-4. Start the app with `npm run dev` and open the printed local URL. The local Sites runtime supplies a development sign-in identity.
+1. Copy `.env.example` to `.env.local`.
+2. Run `npm install`.
+3. Run `npm run dev`.
 
-Quality checks:
+The local Sites runtime supplies D1 (`DB`), R2 (`FILES`), and a development identity. Identity headers are trusted only on localhost or behind the authenticated `*.chatgpt.site` edge with its Cloudflare marker; other hosts fail closed.
 
-- `npm run lint`
+## Quality gates
+
+- `npm run check:literal-scores`
+- `npm run check:dead-modules`
+- `npm run check:content`
 - `npm run typecheck`
+- `npm run lint`
 - `npm test`
+- `npm run test:e2e`
 - `npm run build`
-- `npm run test:e2e` for the critical browser journey
 
-## AI-provider configuration
+`npm run check` runs the complete CI sequence.
 
-The application runs without paid services using deterministic, schema-valid demo feedback. For production, configure `AI_PROVIDER_URL`, `AI_PROVIDER_API_KEY`, and `AI_PROVIDER_MODEL` as hosted server values. The provider must expose `speaking/evaluate` and `writing/evaluate` JSON endpoints matching `lib/ai/schemas.ts`. Invalid output is rejected before display.
+## Optional OpenAI configuration
 
-Speech providers implement the interfaces in `lib/ai/providers.ts`. Never prefix secret values with `NEXT_PUBLIC_`. Use short timeouts, bounded retries, and a provider that returns model identifiers and timestamps where available.
+Set these as server-side hosted secrets or values; never use a `NEXT_PUBLIC_` prefix:
+
+- `OPENAI_API_KEY`
+- `OPENAI_EVALUATION_MODEL` (default `gpt-4.1-mini`)
+- `OPENAI_TRANSCRIBE_MODEL` (default `gpt-4o-mini-transcribe`)
+- `OPENAI_TTS_MODEL` (default `gpt-4o-mini-tts`)
+
+The adapter records provider, model, rubric version, and prompt version with each evaluation. Output is schema-validated and rejected when purported student quotations are not present in the actual submission.
 
 ## Deployment
 
-This project is configured for OpenAI Sites with D1 (`DB`), R2 (`FILES`), and sign-in. Publish through Sites so the platform provisions bindings, applies the saved migration, and injects hosted secrets. Set `NEXT_PUBLIC_SITE_URL` to the canonical HTTPS origin for social metadata.
-
-## Current limitations
-
-- The bundled evaluator is deterministic and demonstrates the complete feedback contract; production-quality speech transcription and acoustic pronunciation evidence require configured external providers.
-- The seeded bank uses scalable original templates and meets required counts, but a human assessment editor should perform final item-by-item review before high-stakes learner use.
-- The live TOEFL is adaptive; exact item counts, branching rules, and timing may change. Blueprints are configurable and should be reviewed against authoritative updates before each release.
-- Local rate limiting is isolate-local. A production deployment with high traffic should use a durable distributed rate-limit store.
-- The strict simulator includes its core restrictions and autosave pattern; formal accessibility-accommodation approval workflows require organization-specific policy integration.
+The repository contains `.openai/hosting.json` for the existing OpenAI Sites project. Publishing through Sites applies the committed D1 migrations and deploys the Worker with its D1/R2 bindings.

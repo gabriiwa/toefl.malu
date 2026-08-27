@@ -4,7 +4,7 @@ export type TestBlueprint = {
   adaptive: boolean; approximateMinutes: number;
   sections: Array<{ section: TestSection; approximateMinutes: number; approximateItems: number; modules: Array<{
     taskType: string; itemRange: [number, number]; difficultyMix: Record<'foundation' | 'standard' | 'advanced', number>;
-    replayLimit?: number; preparationSeconds?: number; responseSeconds?: number;
+    replayLimit?: number; preparationSeconds?: number; responseSeconds?: number; poolKey?: string;
   }> }>;
 };
 const mix = { foundation: 0.2, standard: 0.55, advanced: 0.25 };
@@ -40,13 +40,37 @@ export const halfTest2026: TestBlueprint = {
       itemRange: [Math.max(1, Math.floor(module.itemRange[0] / 2)), Math.max(1, Math.ceil(module.itemRange[1] / 2))] })) })),
 };
 export const diagnostic2026: TestBlueprint = { ...halfTest2026, id: 'toefl-ibt-2026-diagnostic-v1', name: 'Four-skill diagnostic', kind: 'diagnostic', approximateMinutes: 35 };
+export const miniTest2026: TestBlueprint = {
+  ...halfTest2026,
+  id: 'toefl-ibt-2026-mini-v1',
+  name: 'Daily mixed-skill mini-test',
+  kind: 'mini',
+  approximateMinutes: 15,
+  sections: halfTest2026.sections.map((section) => ({ ...section, approximateMinutes: Math.max(2, Math.round(section.approximateMinutes / 3)), approximateItems: 3, modules: section.modules.slice(0, 1).map((module) => ({ ...module, itemRange: [3, 3], poolKey: 'mini-a' })) })),
+};
 export const fullTestB2026: TestBlueprint = {
   ...fullTest2026,
   id: 'toefl-ibt-2026-full-b-v1',
   name: 'Full 2026 TOEFL iBT simulation B',
   sections: fullTest2026.sections.map((section) => ({
     ...section,
-    modules: [...section.modules].reverse().map((module) => ({ ...module, difficultyMix: { foundation: 0.15, standard: 0.55, advanced: 0.3 } })),
+    modules: section.modules.map((module) => ({ ...module, difficultyMix: { foundation: 0.15, standard: 0.55, advanced: 0.3 }, poolKey: `${section.section}-${module.taskType}-pool-b` })),
   })),
 };
-export const testBlueprints = [fullTest2026, fullTestB2026, halfTest2026, diagnostic2026];
+export const testBlueprints = [fullTest2026, fullTestB2026, halfTest2026, diagnostic2026, miniTest2026];
+
+const taskKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^(read-|listen-to-|write-|take-)/, '').replace(/^an-/, '').replace(/-$/, '');
+export function selectBlueprintPool<T extends { id: string; section: string; taskType: string }>(blueprint: TestBlueprint, bank: T[]): T[] {
+  const isPoolB = blueprint.id === fullTestB2026.id;
+  const selected: T[] = [];
+  for (const section of blueprint.sections) {
+    for (const blueprintModule of section.modules) {
+      const candidates = bank.filter((item) => item.section.toLowerCase() === section.section && (
+        taskKey(item.taskType).includes(taskKey(blueprintModule.taskType)) || taskKey(blueprintModule.taskType).includes(taskKey(item.taskType))
+      ));
+      const partition = blueprint.kind === 'full' ? candidates.filter((_, index) => index % 2 === (isPoolB ? 1 : 0)) : candidates;
+      selected.push(...partition.slice(0, Math.min(blueprintModule.itemRange[0], partition.length)));
+    }
+  }
+  return selected;
+}

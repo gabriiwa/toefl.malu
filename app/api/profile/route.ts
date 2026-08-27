@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import {
-  ensureRuntimeTables,
   requestUser,
   upsertUser,
 } from "@/lib/server/database";
@@ -33,7 +32,6 @@ export async function GET(request: Request) {
       { error: "Sign in to load saved progress." },
       { status: 401 },
     );
-  await ensureRuntimeTables();
   await upsertUser(user);
   const row = await env.DB.prepare(
     "SELECT value_json FROM settings WHERE user_id = ? AND key = ?",
@@ -56,7 +54,6 @@ export async function PUT(request: Request) {
       { error: "Invalid profile data", details: parsed.error.flatten() },
       { status: 400 },
     );
-  await ensureRuntimeTables();
   await upsertUser(user);
   const now = new Date().toISOString();
   const existing = await env.DB.prepare(
