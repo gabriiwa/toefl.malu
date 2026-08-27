@@ -17,7 +17,7 @@
     "check:literal-scores": "node scripts/check-no-literal-scores.mjs",
     "check:dead-modules": "node scripts/check-no-dead-modules.mjs",
     "check:content": "vitest run tests/unit/core.test.ts -t content",
-    "check": "npm run check:literal-scores && npm run check:dead-modules && npm run typecheck && npm run lint && npm test && npm run build",
+    "check": "npm run check:literal-scores && npm run check:dead-modules && npm run typecheck && npm run lint && npm test && npm run build && npm run test:e2e",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
