@@ -124,3 +124,12 @@ test('an unconfigured transcription provider refuses instead of fabricating text
   expect(await response.json()).toMatchObject({ configured: false });
   await client.dispose();
 });
+
+test('an unconfigured tutor refuses instead of returning a canned reply', async () => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const response = await client.post('/api/tutor', { data: { message: 'How can I improve this answer?', context: {} } });
+  expect(response.status()).toBe(503);
+  expect(await response.json()).toMatchObject({ configured: false });
+  await client.dispose();
+});

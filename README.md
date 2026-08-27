@@ -15,7 +15,7 @@ All displayed predictions are unofficial estimates and are not produced, reviewe
 - Optional named OpenAI adapters for transcription, text-to-speech, and schema-constrained evaluations.
 - Deterministic Listen-and-Repeat word alignment and mandatory verbatim-evidence validation.
 
-When `OPENAI_API_KEY` is absent, speech and scored AI feedback return `503 { configured: false }`. The interface explains that feedback is unavailable; it never fabricates a transcript or score.
+When `OPENAI_API_KEY` is absent, speech, scored AI feedback, and tutoring return `503 { configured: false }`. The interface explains that the capability is unavailable; it never fabricates a transcript, score, or tutor reply.
 
 ## Local setup
 
@@ -46,6 +46,7 @@ Set these as server-side hosted secrets or values; never use a `NEXT_PUBLIC_` pr
 
 - `OPENAI_API_KEY`
 - `OPENAI_EVALUATION_MODEL` (default `gpt-4.1-mini`)
+- `OPENAI_TUTOR_MODEL` (default `OPENAI_EVALUATION_MODEL`)
 - `OPENAI_TRANSCRIBE_MODEL` (default `gpt-4o-mini-transcribe`)
 - `OPENAI_TTS_MODEL` (default `gpt-4o-mini-tts`)
 

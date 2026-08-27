@@ -18,9 +18,21 @@ export async function POST(request: Request) {
   }
   const parsed = schema.safeParse(await request.json());
   if (!parsed.success) return Response.json({ error: 'Invalid tutor request.' }, { status: 400 });
+  const provider = getTutorProvider();
+  if (!provider) {
+    return Response.json(
+      { configured: false, error: 'AI tutoring is not configured — coaching is unavailable.' },
+      { status: 503 },
+    );
+  }
   try {
     const message = parsed.data.message.replaceAll('\0', '').trim();
-    return Response.json({ reply: await getTutorProvider().reply({ message, context: parsed.data.context }) });
+    return Response.json({
+      configured: true,
+      reply: await provider.reply({ message, context: parsed.data.context }),
+      provider: provider.metadata.provider,
+      model: provider.metadata.model,
+    });
   } catch {
     return Response.json({ error: 'The tutor is temporarily unavailable.' }, { status: 502 });
   }
