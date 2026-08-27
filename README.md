@@ -54,4 +54,4 @@ The adapter records provider, model, rubric version, and prompt version with eac
 
 ## Deployment
 
-The repository contains `.openai/hosting.json` for the existing OpenAI Sites project. Publishing through Sites applies the committed D1 migrations and deploys the Worker with its D1/R2 bindings.
+The repository contains `.openai/hosting.json` for the existing OpenAI Sites project. The Worker imports every `drizzle/*.sql` file into its server bundle in filename order. At startup, `lib/server/schema.ts` applies those statements to the bound D1 database behind one memoized promise and verifies every table declared by the migrations. The same bootstrap runs for local Vinext development, clean E2E/CI databases, and published Sites Workers; it does not depend on an undocumented hosting migration hook and does not run DDL per request.

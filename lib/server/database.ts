@@ -1,5 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { predictedSections, sectionConfidence, totalConfidence, totalScore, type ScoreEvidence } from '@/lib/scoring';
+import { ensureSchema } from '@/lib/server/schema';
+
+await ensureSchema(env.DB);
 
 export type AuthenticatedUser = { id: string; email: string };
 export type SavedStudyPlanRow = {

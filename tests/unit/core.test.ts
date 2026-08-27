@@ -13,6 +13,7 @@ import { diagnostic2026, fullTest2026, fullTestB2026, selectBlueprintPool } from
 import { mergeProfileState } from '@/lib/profile-state';
 import { selectRotatingItem } from '@/lib/rotation';
 import { lessonLibrary } from '@/content/lessons';
+import { migrationStatements, schemaInventory } from '@/lib/server/schema';
 
 describe('differential score calculations', () => {
   it('produces materially different scores for different accuracy', () => {
@@ -130,6 +131,12 @@ describe('evidence and speech contracts', () => {
 });
 
 describe('server-supporting pure contracts', () => {
+  it('loads the complete schema only from the ordered drizzle migrations', () => {
+    expect(schemaInventory.files).toEqual(['0000_malus_toefl_coach.sql', '0001_learning_engine.sql']);
+    expect(schemaInventory.tables).toHaveLength(26);
+    expect(schemaInventory.indexes).toHaveLength(16);
+    expect(migrationStatements.every((statement) => statement.sql.length > 0)).toBe(true);
+  });
   it('expires timers and changes warnings as time falls', () => {
     expect(tickTimer({ remainingSeconds: 1, running: true, expired: false }, 2)).toEqual({ remainingSeconds: 0, running: false, expired: true });
     expect(timerWarning(300)).not.toBe(timerWarning(60));
