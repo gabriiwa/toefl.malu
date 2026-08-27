@@ -18,7 +18,12 @@ test('a clean account has an honest empty state and persists a practice mistake'
   await page.reload();
   await expect(page.getByText('No estimate yet — take the diagnostic to set your baseline')).toBeVisible();
 
-  const questionPromise = page.waitForResponse((response) => response.url().includes('/api/questions?mode=practice'));
+  const questionPromise = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/questions'
+      && url.searchParams.get('mode') === 'practice'
+      && !url.searchParams.has('taskType');
+  });
   await page.getByRole('link', { name: 'Continue studying' }).click();
   await page.waitForURL('/practice');
   const questionResponse = await questionPromise;

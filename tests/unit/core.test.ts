@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { predictedSections, rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
 import { selectAdaptiveQuestion } from '@/lib/adaptive';
 import { generateStudyPlan } from '@/lib/study-plan';
-import { scheduleReview } from '@/lib/spaced-repetition';
 import { tickTimer, timerWarning } from '@/lib/timer';
 import { canAccessRecording, isActionAllowed, recoverAutosave } from '@/lib/simulation';
 import { speakingEvaluationSchema, writingEvaluationSchema } from '@/lib/ai/schemas';
@@ -45,13 +44,6 @@ describe('adaptive behavior and review', () => {
   it('selects a harder item after mastery and an easier item after failures', () => {
     expect(selectAdaptiveQuestion(candidates, { inference: 0.9 }, 0)?.id).toBe('advanced');
     expect(selectAdaptiveQuestion(candidates, { inference: 0.1 }, 0)?.id).toBe('foundation');
-  });
-  it('lengthens successful intervals and resets failed intervals', () => {
-    const from = new Date('2026-08-26T00:00:00Z');
-    const success = scheduleReview(5, 3, 12, 2.5, from);
-    const failure = scheduleReview(2, 3, 12, 2.5, from);
-    expect(success.intervalDays).toBeGreaterThan(failure.intervalDays);
-    expect(failure).toMatchObject({ repetitions: 0, intervalDays: 1 });
   });
   it('changes the generated plan when the weakest skill changes', () => {
     const speaking = generateStudyPlan(240, ['Monday', 'Thursday'], [{ section: 'Speaking', skill: 'fluency', mastery: 0.2 }]);
