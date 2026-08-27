@@ -12,6 +12,7 @@ import { validateGrammarDrills, validateQuestionBank, validateVocabulary, validS
 import { diagnostic2026, fullTest2026, fullTestB2026, selectBlueprintPool } from '@/config/test-blueprints';
 import { mergeProfileState } from '@/lib/profile-state';
 import { selectRotatingItem } from '@/lib/rotation';
+import { lessonLibrary } from '@/content/lessons';
 
 describe('differential score calculations', () => {
   it('produces materially different scores for different accuracy', () => {
@@ -53,6 +54,16 @@ describe('adaptive behavior and review', () => {
 });
 
 describe('content contracts', () => {
+  it('restores twelve complete courses across every level and section', () => {
+    expect(lessonLibrary).toHaveLength(12);
+    expect(new Set(lessonLibrary.map((lesson) => lesson.level))).toEqual(new Set(['Foundation', 'Strategy', 'Advanced']));
+    expect(new Set(lessonLibrary.map((lesson) => lesson.section))).toEqual(new Set(['Reading', 'Listening', 'Speaking', 'Writing']));
+    for (const lesson of lessonLibrary) {
+      expect(lesson.strategy.length).toBeGreaterThanOrEqual(4);
+      expect(lesson.mistakes.length).toBeGreaterThanOrEqual(3);
+      expect([lesson.example, lesson.guidedExercise, lesson.independentExercise, lesson.masteryCheck, lesson.summary, lesson.timingAdvice].every(Boolean)).toBe(true);
+    }
+  });
   it('meets every required volume with no validator errors', () => {
     expect(contentCounts).toMatchObject({ completeTheWords: 22, dailyLife: 22, academicPassage: 24, chooseResponse: 22, conversations: 20, announcements: 20, academicTalks: 25, buildSentence: 24, emails: 12, discussions: 12, listenRepeat: 34, interviews: 16, grammar: 32 });
     expect(contentCounts.vocabulary).toBeGreaterThanOrEqual(110);

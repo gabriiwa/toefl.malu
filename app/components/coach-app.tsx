@@ -21,9 +21,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
-  FileText,
   Gauge,
-  Headphones,
   LayoutDashboard,
   ListChecks,
   LockKeyhole,
@@ -44,6 +42,7 @@ import {
 import type { SpeakingEvaluation, WritingEvaluation } from "@/lib/ai/schemas";
 import { validateTarget } from "@/lib/scoring";
 import { timerWarning } from "@/lib/timer";
+import { LearnScreen, StudyPlanScreen } from "./learning-screens";
 
 export type Screen =
   | "dashboard" | "plan" | "learn" | "practice" | "mocks" | "speaking"
@@ -149,6 +148,10 @@ export default function CoachApp({ user, initialScreen }: Props) {
 
   const content = initialScreen === "dashboard" ? (
     <Dashboard prediction={scores.prediction} loading={scoreLoading} target={targetScore} user={user} />
+  ) : initialScreen === "plan" ? (
+    <StudyPlanScreen signedIn={Boolean(user)} />
+  ) : initialScreen === "learn" ? (
+    <LearnScreen />
   ) : initialScreen === "practice" ? (
     <Practice signedIn={Boolean(user)} onProgress={refreshScores} setError={setError} />
   ) : initialScreen === "diagnostic" ? (
@@ -171,7 +174,7 @@ export default function CoachApp({ user, initialScreen }: Props) {
   ) : initialScreen === "tutor" ? (
     <Tutor target={targetScore} prediction={scores.prediction} />
   ) : (
-    <LearningScreen screen={initialScreen} prediction={scores.prediction} />
+    <Dashboard prediction={scores.prediction} loading={scoreLoading} target={targetScore} user={user} />
   );
 
   return (
@@ -465,9 +468,4 @@ function Onboarding({ target, setTarget, setError }: { target: number | null; se
   const [step, setStep] = useState(1);
   const save = async () => { if (target === null) { setError("Enter a target score."); return; } const validation = validateTarget(target); if (!validation.valid) { setError(validation.message ?? "Invalid target."); return; } const response = await fetch("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ targetScore: target, onboardingCompleted: true, weeklyHours: 6, preferredDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Saturday"], supportLanguage: "english-portuguese" }) }); if (!response.ok) { const data = await json<{ error?: string }>(response); setError(data.error ?? "Profile could not be saved."); return; } window.location.assign("/diagnostic"); };
   return <div className="mx-auto max-w-2xl"><Header eyebrow={`STEP ${step} OF 3`} title="Build your starting plan" text="A few preferences before the real diagnostic." /><Card className="p-6 sm:p-8">{step === 1 ? <div><h2 className="text-lg font-bold">Your exam</h2><p className="text-xs text-[#6f7d79]">This coach prepares you for TOEFL iBT practice with unofficial estimates.</p><label className="mt-4 flex gap-3 rounded-xl border p-4 text-sm font-bold"><input type="checkbox" defaultChecked /> I’m preparing for TOEFL iBT</label></div> : step === 2 ? <div><h2 className="text-lg font-bold">Your target</h2><label className="mt-4 block text-xs font-bold">Desired score (0–{TOTAL_MAX})<input type="number" value={target ?? ""} onChange={(event) => setTarget(event.target.value === "" ? null : Number(event.target.value))} className="mt-2 block w-full rounded-xl border p-4 text-xl font-bold" /></label></div> : <div><h2 className="text-lg font-bold">How you learn</h2><p className="text-xs text-[#6f7d79]">English explanations include concise Portuguese support by default. You can change this later.</p><label className="mt-4 flex gap-3 rounded-xl border p-4 text-xs"><input type="radio" defaultChecked /> English with Portuguese support</label></div>}<div className="mt-7 flex justify-between">{step > 1 ? <Button secondary onClick={() => setStep(step - 1)}>Back</Button> : <span />}{step < 3 ? <Button onClick={() => setStep(step + 1)}>Continue <ArrowRight size={14} /></Button> : <Button onClick={() => void save()}>Create my plan <ArrowRight size={14} /></Button>}</div></Card></div>;
-}
-
-function LearningScreen({ screen, prediction }: { screen: Screen; prediction: Prediction | null }) {
-  const isPlan = screen === "plan";
-  return <><Header eyebrow={isPlan ? "ADAPTIVE WEEK" : "LEARNING LIBRARY"} title={isPlan ? "Your study plan" : "Learn the task, then practice it"} text={prediction ? "Priorities below are informed by saved mastery evidence." : "Complete the diagnostic to personalize these recommendations."} /><div className="grid gap-4 sm:grid-cols-2">{[[BookOpen, "Reading precision", "Main ideas, detail, inference, and organization"], [Headphones, "Listening structure", "Purpose, attitude, sequence, and detail"], [Mic2, "Speaking clarity", "Word accuracy, intelligibility, rhythm, and development"], [FileText, "Writing control", "Task completion, organization, register, and grammar"]].map(([IconValue, title, detail]) => { const Icon = IconValue as IconType; return <Card key={String(title)} className="p-6"><Icon className="text-[#2b7a68]" /><h2 className="mt-3 text-lg font-bold">{String(title)}</h2><p className="text-xs leading-5 text-[#6f7d79]">{String(detail)}</p><Link href={String(title).startsWith("Speaking") ? "/speaking" : "/practice"} className="text-xs font-bold text-[#174f47]">Start practice <ArrowRight className="inline" size={13} /></Link></Card>; })}</div></>;
 }

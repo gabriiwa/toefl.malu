@@ -1,5 +1,12 @@
 export type Weakness = { section: string; skill: string; mastery: number };
-export function generateStudyPlan(weeklyMinutes: number, preferredDays: string[], weaknesses: Weakness[]) {
+export type StudyPlanDay = {
+  day: string;
+  minutes: number;
+  focus: Weakness;
+  activities: string[];
+};
+
+export function generateStudyPlan(weeklyMinutes: number, preferredDays: string[], weaknesses: Weakness[]): StudyPlanDay[] {
   const days = preferredDays.length ? preferredDays : ['Monday', 'Tuesday', 'Thursday', 'Saturday'];
   const minutes = Math.max(15, Math.round(weeklyMinutes / days.length / 5) * 5);
   const priorities = [...weaknesses].sort((a, b) => a.mastery - b.mastery);

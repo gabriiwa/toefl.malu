@@ -41,7 +41,7 @@ test('a clean account has an honest empty state and persists a practice mistake'
   await context.close();
 });
 
-test('different diagnostic answers persist section evidence without fabricating a total', async () => {
+test('different diagnostic answers persist section evidence and generate a visible study plan', async ({ browser }) => {
   const high = await signedInClient();
   await high.delete('/api/account');
 
@@ -83,6 +83,27 @@ test('different diagnostic answers persist section evidence without fabricating 
   expect(highScore).toBeGreaterThan(lowScore);
   const highRows = await high.get('/api/responses');
   expect((await highRows.json() as { responses: unknown[] }).responses).toHaveLength(bank.questions.length);
+  const planResponse = await high.get('/api/study-plan');
+  expect(planResponse.ok()).toBeTruthy();
+  const generated = (await planResponse.json() as { plan: { days: Array<{ day: string; minutes: number; focus: { section: string; skill: string }; activities: string[] }> } }).plan;
+  expect(generated.days.length).toBeGreaterThan(0);
+  expect(generated.days[0].activities).toContain('Focused lesson');
+
+  const context = await browser.newContext({ storageState: await high.storageState() });
+  const page = await context.newPage();
+  await page.goto('/plan');
+  await expect(page.getByRole('heading', { name: 'Your study plan' })).toBeVisible();
+  await expect(page.getByText('Focused lesson').first()).toBeVisible();
+  await expect(page.getByText('PLAN LOGIC')).toBeVisible();
+  await page.goto('/learn');
+  await expect(page.getByRole('heading', { name: 'Learn the test deeply' })).toBeVisible();
+  await expect(page.getByText('12 courses with explanations, worked examples, strategies, exercises, and mastery checks.')).toBeVisible();
+  await page.getByRole('button', { name: /Read an Academic Passage/ }).click();
+  await expect(page.getByRole('heading', { name: 'Worked example' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Guided exercise' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Independent exercise' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mastery check' })).toBeVisible();
+  await context.close();
   await high.dispose();
 });
 

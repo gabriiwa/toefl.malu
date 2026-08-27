@@ -2,6 +2,15 @@ import { env } from 'cloudflare:workers';
 import { predictedSections, sectionConfidence, totalConfidence, totalScore, type ScoreEvidence } from '@/lib/scoring';
 
 export type AuthenticatedUser = { id: string; email: string };
+export type SavedStudyPlanRow = {
+  id: string;
+  start_date: string;
+  end_date: string | null;
+  plan_json: string;
+  source: string;
+  version: number;
+  created_at: string;
+};
 export type PredictedScore = {
   sections: {
     reading: { score: number | null; confidence: [number, number] | null; evidenceCount: number };
@@ -34,6 +43,12 @@ export async function upsertUser(user: AuthenticatedUser) {
   const now = new Date().toISOString();
   await env.DB.prepare('INSERT INTO users (id, email, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at')
     .bind(user.id, user.email, now, now).run();
+}
+
+export async function getLatestStudyPlan(userId: string): Promise<SavedStudyPlanRow | null> {
+  return env.DB.prepare(`SELECT id, start_date, end_date, plan_json, source, version, created_at
+    FROM study_plans WHERE user_id = ? ORDER BY start_date DESC, created_at DESC LIMIT 1`)
+    .bind(userId).first<SavedStudyPlanRow>();
 }
 
 export async function consumeRateLimit(userId: string, scope: string, limit: number, windowSeconds = 60): Promise<boolean> {
