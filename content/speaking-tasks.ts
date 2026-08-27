@@ -1,0 +1,32 @@
+import type { Question } from './types';
+
+const repeatSentences=[
+ 'She asked me to text her before six o’clock.','Two sixths of the class finished the worksheet early.','Her strengths include patience, careful planning, and clear writing.','The wind picked up sharply just after sunset.','I think this fruit tastes better than that one.','The fourth floor has three quiet study rooms.','I really like the library on a rainy afternoon.','The delivery driver collected the parcel later that evening.','We saw a wide variety of vegetables at the market.','The best plan is to save a little every week.','I walked to the shop and waited outside for ten minutes.','We finished the report, checked the numbers, and printed it.','She reviewed her notes, organized them, and studied for an hour.','He washes the dishes and dries them before he relaxes.','The library opens early and closes late on weekdays.','There was a lot of it left over after the event.','You should have told me the deadline had changed.','What are you going to do about it tomorrow?','We could have asked for an extension, but we did not.','Turn it off and on again to see if that helps.','That is a greenhouse, not simply a green house.','I said she borrowed my notes; I did not say she took them.','This is a blackboard, but that dusty board is merely black.','I am not upset that you were late; I am upset that you did not call.','Please analyze the data before you present your analysis.','The photograph was taken by a photographer studying photography.','The professor will record the lecture so we can review it later.','Economists study how economic systems shape everyday economies.','I need to buy bread, milk, eggs, and coffee.','The plan covers the budget, the schedule, and the final report.','Could you remind the volunteers to return their badges?','The coastal path becomes slippery whenever the tide is high.','We rarely realize how quickly familiar routines can change.','Please place the blue folders beside the newly printed forms.',
+];
+export const listenRepeatQuestions:Question[]=repeatSentences.map((sentence,index)=>({
+ id:`repeat-${String(index+1).padStart(2,'0')}`,section:'Speaking',taskType:'Listen and Repeat',difficulty:index%3===2?'Advanced':index%3===1?'Standard':'Foundation',topic:'pronunciation and prosody',prompt:'Listen once, then repeat the sentence as accurately and naturally as you can.',audioScript:sentence,correctAnswer:sentence,
+ explanation:'Word accuracy is calculated with deterministic token alignment; intelligibility, stress, and rhythm require a configured evaluator.',rubric:['Word accuracy','Intelligibility','Stress','Rhythm'],skills:['s_word_accuracy','s_intelligibility','s_rhythm'],estimatedSeconds:15,version:1,reviewStatus:'reviewed',
+}));
+
+const interviews=[
+ ['campus spaces','Think about a place on campus where students work well.',['Describe the place and what students do there.','What feature makes it effective?','What one change would improve it further?']],
+ ['daily routines','Consider a routine that helps you stay organized.',['Explain the routine.','When did you begin using it?','How would you adapt it during a very busy week?']],
+ ['local transport','Think about how people travel in your community.',['Which form of transportation do you use most?','What is its greatest advantage?','What improvement would make it more useful?']],
+ ['learning technology','Consider one digital tool you use for learning.',['Describe how you use it.','Give an example of a task it improves.','What limitation should users remember?']],
+ ['public events','Think about a public event you enjoyed.',['Describe the event and who attended.','What made the experience memorable?','How could organizers improve the next event?']],
+ ['teamwork','Consider a successful group project.',['What was the group trying to accomplish?','What role did you play?','How did the group handle a disagreement?']],
+ ['healthy habits','Think about one habit that supports your well-being.',['Describe the habit.','Why is it realistic for you?','What makes the habit difficult to maintain sometimes?']],
+ ['reading choices','Consider a book or article that changed your view.',['What was it about?','Which idea affected you most?','Did it change any action or decision you made?']],
+ ['neighborhood change','Think about a useful change in your neighborhood.',['What changed?','Who benefited most?','Was there any unexpected disadvantage?']],
+ ['cultural traditions','Consider a tradition important to a community you know.',['Describe what people do.','What value does the tradition express?','How might it change for a younger generation?']],
+ ['environmental choices','Think about one practical environmental action.',['Describe the action.','Why might people avoid doing it?','What policy could make it easier?']],
+ ['work and study','Consider a time you balanced two major responsibilities.',['What were the responsibilities?','How did you organize your time?','What would you do differently now?']],
+ ['creative skills','Think about a creative skill someone can learn.',['Describe the skill.','What is difficult for a beginner?','How can regular practice help?']],
+ ['visitor advice','Imagine a friend is visiting your city for one day.',['Where would you take the visitor first?','Why does that place represent the city?','What practical advice would you give?']],
+ ['future education','Consider a subject you would like to study further.',['What is the subject?','Why does it interest you?','How could that knowledge be useful to others?']],
+ ['community problem','Think about a small problem your community could solve.',['Describe the problem.','What causes it?','What first step should a local group take?']],
+] as const;
+export const interviewQuestions:Question[]=interviews.map(([topic,context,questions],index)=>({
+ id:`interview-${String(index+1).padStart(2,'0')}`,section:'Speaking',taskType:'Take an Interview',difficulty:index%3===2?'Advanced':'Standard',topic,prompt:`${context}\n\n${questions.map((question,i)=>`${i+1}. ${question}`).join('\n')}`,
+ explanation:'A complete interview develops connected answers with specific support while maintaining intelligible pacing.',rubric:['Task fulfillment','Development','Organization','Fluency','Intelligibility','Language control'],skills:['s_development','s_fluency','s_coherence'],estimatedSeconds:180,version:1,reviewStatus:'reviewed',
+}));
