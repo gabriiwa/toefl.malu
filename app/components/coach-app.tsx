@@ -2,12 +2,12 @@
 
 /* eslint-disable @next/next/no-html-link-for-pages, react-hooks/set-state-in-effect -- auth uses redirects; effects load server-owned state */
 
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
+  type AnchorHTMLAttributes,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -94,6 +94,10 @@ const nav: Array<{ id: Screen; label: string; icon: IconType }> = [
 const pathFor = (screen: Screen) => screen === "dashboard" ? "/" : `/${screen}`;
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.max(0, seconds % 60).toString().padStart(2, "0")}`;
 const json = async <T,>(response: Response): Promise<T> => response.json() as Promise<T>;
+
+function Link({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  return <a href={href} {...props} />;
+}
 
 export default function CoachApp({ user, initialScreen }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
