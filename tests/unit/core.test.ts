@@ -10,7 +10,7 @@ import { assertEvidenceGrounded, AiValidationError } from '@/lib/ai/verify-evide
 import { alignWords } from '@/lib/word-alignment';
 import { contentCounts, grammarDrills, questionBank, vocabulary } from '@/content';
 import { validateGrammarDrills, validateQuestionBank, validateVocabulary, validSentenceOrdering } from '@/lib/content-validator';
-import { fullTest2026, fullTestB2026, selectBlueprintPool } from '@/config/test-blueprints';
+import { diagnostic2026, fullTest2026, fullTestB2026, selectBlueprintPool } from '@/config/test-blueprints';
 import { mergeProfileState } from '@/lib/profile-state';
 
 describe('differential score calculations', () => {
@@ -98,6 +98,14 @@ describe('content contracts', () => {
     const b = new Set(selectBlueprintPool(fullTestB2026, questionBank).map((item) => item.id));
     expect(a.size).toBeGreaterThan(0); expect(b.size).toBeGreaterThan(0);
     expect([...a].filter((id) => b.has(id))).toEqual([]);
+  });
+  it('derives the complete diagnostic item set from its blueprint modules', () => {
+    const selected = selectBlueprintPool(diagnostic2026, questionBank);
+    const expectedCount = diagnostic2026.sections.flatMap((section) => section.modules).reduce((sum, module) => sum + module.itemRange[0], 0);
+    expect(selected).toHaveLength(expectedCount);
+    for (const section of diagnostic2026.sections) {
+      expect(selected.filter((item) => item.section.toLowerCase() === section.section)).toHaveLength(section.approximateItems);
+    }
   });
 });
 

@@ -285,9 +285,9 @@ function Diagnostic({ signedIn, onProgress, setError }: { signedIn: boolean; onP
   const startedAt = useRef(0);
   const loadQuestions = useCallback(async () => {
     const response = await fetch("/api/questions?mode=diagnostic", { cache: "no-store" });
-    const data = await json<{ questions?: PublicQuestion[]; error?: string }>(response);
-    if (!response.ok || !data.questions) throw new Error(data.error ?? "Diagnostic questions could not be loaded.");
-    setQuestions(data.questions); return data.questions;
+    const data = await json<{ blueprint?: { id: string }; questions?: PublicQuestion[]; error?: string }>(response);
+    if (!response.ok || !data.blueprint?.id || !data.questions) throw new Error(data.error ?? "Diagnostic questions could not be loaded.");
+    setQuestions(data.questions); return { blueprintId: data.blueprint.id, questions: data.questions };
   }, []);
   useEffect(() => {
     if (!signedIn) return;
@@ -295,24 +295,26 @@ function Diagnostic({ signedIn, onProgress, setError }: { signedIn: boolean; onP
       try {
         const activeResponse = await fetch("/api/tests", { cache: "no-store" });
         const activeData = await json<{ attempt?: Record<string, unknown> | null }>(activeResponse);
-        const blueprint = String(activeData.attempt?.blueprint_id ?? activeData.attempt?.blueprintId ?? "");
-        if (!activeData.attempt || !blueprint.includes("diagnostic")) return;
+        if (!activeData.attempt) return;
         const bank = await loadQuestions();
+        const blueprint = String(activeData.attempt.blueprint_id ?? activeData.attempt.blueprintId ?? "");
+        if (blueprint !== bank.blueprintId) return;
         const id = String(activeData.attempt.id); setAttemptId(id); setStarted(true);
         const savedResponse = await fetch(`/api/responses?attemptId=${encodeURIComponent(id)}`, { cache: "no-store" });
         const saved = await json<{ responses?: Array<{ question_id: string }> }>(savedResponse);
         const answered = new Set(saved.responses?.map((item) => item.question_id) ?? []);
-        setIndex(Math.min(bank.findIndex((item) => !answered.has(item.id)) < 0 ? bank.length - 1 : bank.findIndex((item) => !answered.has(item.id)), bank.length - 1));
+        setIndex(Math.min(bank.questions.findIndex((item) => !answered.has(item.id)) < 0 ? bank.questions.length - 1 : bank.questions.findIndex((item) => !answered.has(item.id)), bank.questions.length - 1));
       } catch (reason) { setError(reason instanceof Error ? reason.message : "Diagnostic could not resume."); }
     })();
   }, [loadQuestions, setError, signedIn]);
   const begin = async () => {
     if (!signedIn) { window.location.assign("/signin-with-chatgpt?return_to=%2Fdiagnostic"); return; }
     try {
-      const [bank, response] = await Promise.all([loadQuestions(), fetch("/api/tests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "start", blueprintId: "toefl-ibt-2026-diagnostic-v1", strict: false }) })]);
+      const bank = await loadQuestions();
+      const response = await fetch("/api/tests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "start", blueprintId: bank.blueprintId, strict: false }) });
       const data = await json<{ attempt?: { id: string }; error?: string }>(response);
       if (!response.ok || !data.attempt) throw new Error(data.error ?? "Diagnostic could not start.");
-      setQuestions(bank); setAttemptId(data.attempt.id); setIndex(0); setStarted(true); startedAt.current = Date.now();
+      setQuestions(bank.questions); setAttemptId(data.attempt.id); setIndex(0); setStarted(true); startedAt.current = Date.now();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Diagnostic could not start."); }
   };
   const saveAndContinue = async () => {

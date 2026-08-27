@@ -2,16 +2,22 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { getPredictedScore, requestUser } from '@/lib/server/database';
 import { generateStudyPlan } from '@/lib/study-plan';
+import { questionBank } from '@/content';
+import { selectBlueprintPool, testBlueprints } from '@/config/test-blueprints';
 
 const schema=z.object({attemptId:z.string().uuid()}).strict();
 export async function POST(request:Request){
  const user=requestUser(request); if(!user)return Response.json({error:'Sign in required.'},{status:401});
  const parsed=schema.safeParse(await request.json()); if(!parsed.success)return Response.json({error:'Invalid diagnostic completion.'},{status:400});
- const attempt=await env.DB.prepare('SELECT status,expires_at FROM test_attempts WHERE id = ? AND user_id = ?').bind(parsed.data.attemptId,user.id).first<{status:string;expires_at:string}>();
+ const attempt=await env.DB.prepare('SELECT blueprint_id,status,expires_at FROM test_attempts WHERE id = ? AND user_id = ?').bind(parsed.data.attemptId,user.id).first<{blueprint_id:string;status:string;expires_at:string}>();
  if(!attempt)return Response.json({error:'Diagnostic attempt not found.'},{status:404});
  if(attempt.status!=='in-progress'||attempt.expires_at<=new Date().toISOString())return Response.json({error:'The diagnostic has expired.'},{status:409});
- const sections=await env.DB.prepare('SELECT lower(section) AS section, COUNT(*) AS count FROM responses WHERE user_id = ? AND attempt_id = ? GROUP BY lower(section)').bind(user.id,parsed.data.attemptId).all<{section:string;count:number}>();
- if(new Set(sections.results.map((row)=>row.section)).size<4)return Response.json({error:'Complete at least one task in each section before finishing.'},{status:400});
+ const blueprint=testBlueprints.find((item)=>item.id===attempt.blueprint_id&&item.kind==='diagnostic');
+ if(!blueprint)return Response.json({error:'Diagnostic blueprint not found.'},{status:409});
+ const expectedIds=selectBlueprintPool(blueprint,questionBank).map((item)=>item.id);
+ const submitted=await env.DB.prepare('SELECT question_id FROM responses WHERE user_id = ? AND attempt_id = ?').bind(user.id,parsed.data.attemptId).all<{question_id:string}>();
+ const submittedIds=new Set(submitted.results.map((row)=>row.question_id));
+ if(expectedIds.some((id)=>!submittedIds.has(id)))return Response.json({error:'Complete every task in this diagnostic blueprint before finishing.'},{status:400});
  const prediction=await getPredictedScore(user.id); if(!prediction)return Response.json({error:'No score evidence is available.'},{status:409});
  const now=new Date().toISOString();
  const [lowest,highest]=await env.DB.batch([

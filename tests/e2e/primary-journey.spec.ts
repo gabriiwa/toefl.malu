@@ -1,5 +1,6 @@
 import { expect, request as requestFactory, test } from '@playwright/test';
 import { questionBank } from '@/content';
+import { diagnostic2026, selectBlueprintPool } from '@/config/test-blueprints';
 
 const baseURL = 'http://localhost:3000';
 async function signedInClient() {
@@ -41,10 +42,12 @@ test('different diagnostic answers persist section evidence without fabricating 
 
   const bankResponse = await high.get('/api/questions?mode=diagnostic');
   expect(bankResponse.ok()).toBeTruthy();
-  const bank = await bankResponse.json() as { questions: Array<{ id: string; section: string; options?: Array<{ id: string }> }> };
+  const bank = await bankResponse.json() as { blueprint: { id: string }; questions: Array<{ id: string; section: string; options?: Array<{ id: string }> }> };
+  expect(bank.blueprint.id).toBe(diagnostic2026.id);
+  expect(bank.questions.map((item) => item.id)).toEqual(selectBlueprintPool(diagnostic2026, questionBank).map((item) => item.id));
 
   async function finishDiagnostic(client: typeof high, correct: boolean) {
-    const start = await client.post('/api/tests', { data: { action: 'start', blueprintId: 'toefl-ibt-2026-diagnostic-v1', strict: false } });
+    const start = await client.post('/api/tests', { data: { action: 'start', blueprintId: bank.blueprint.id, strict: false } });
     expect(start.ok()).toBeTruthy();
     const attemptId = (await start.json() as { attempt: { id: string } }).attempt.id;
     for (const item of bank.questions) {

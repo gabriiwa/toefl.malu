@@ -39,7 +39,23 @@ export const halfTest2026: TestBlueprint = {
     approximateItems: Math.max(5, Math.round(section.approximateItems / 2)), modules: section.modules.map((module) => ({ ...module,
       itemRange: [Math.max(1, Math.floor(module.itemRange[0] / 2)), Math.max(1, Math.ceil(module.itemRange[1] / 2))] })) })),
 };
-export const diagnostic2026: TestBlueprint = { ...halfTest2026, id: 'toefl-ibt-2026-diagnostic-v1', name: 'Four-skill diagnostic', kind: 'diagnostic', approximateMinutes: 35 };
+export const diagnostic2026: TestBlueprint = {
+  id: 'toefl-ibt-2026-diagnostic-v1', name: 'Four-skill diagnostic', kind: 'diagnostic', version: '2026.1', adaptive: false, approximateMinutes: 35,
+  sections: [
+    { section: 'reading', approximateMinutes: 10, approximateItems: 3, modules: [
+      { taskType: 'academic-passage', itemRange: [3, 3], difficultyMix: mix },
+    ] },
+    { section: 'listening', approximateMinutes: 10, approximateItems: 3, modules: [
+      { taskType: 'academic-talk', itemRange: [3, 3], difficultyMix: mix, replayLimit: 0 },
+    ] },
+    { section: 'writing', approximateMinutes: 8, approximateItems: 2, modules: [
+      { taskType: 'email', itemRange: [2, 2], difficultyMix: mix },
+    ] },
+    { section: 'speaking', approximateMinutes: 7, approximateItems: 2, modules: [
+      { taskType: 'interview', itemRange: [2, 2], difficultyMix: mix, replayLimit: 0, preparationSeconds: 15, responseSeconds: 45 },
+    ] },
+  ],
+};
 export const miniTest2026: TestBlueprint = {
   ...halfTest2026,
   id: 'toefl-ibt-2026-mini-v1',

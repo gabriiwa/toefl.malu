@@ -26,7 +26,8 @@ export async function POST(request:Request){
  await upsertUser(user); const now=new Date(); const nowIso=now.toISOString();
  if(parsed.data.action==='start'){
   const start=parsed.data;
-  const blueprint=testBlueprints.find((item)=>item.id===start.blueprintId)??testBlueprints.find((item)=>item.kind==='mini')??testBlueprints[0];
+  const blueprint=testBlueprints.find((item)=>item.id===start.blueprintId);
+  if(!blueprint)return Response.json({error:'Test blueprint not found.'},{status:404});
   const settings=await env.DB.prepare("SELECT value_json FROM settings WHERE user_id = ? AND key = 'coach-state'").bind(user.id).first<{value_json:string}>();
   const preferences=settings?JSON.parse(settings.value_json) as {extendedTimer?:boolean}:{};
   const accommodation=preferences.extendedTimer?1.25:1;

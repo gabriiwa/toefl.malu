@@ -15,13 +15,7 @@ export async function GET(request: Request) {
   const mode = url.searchParams.get('mode') ?? 'practice';
 
   if (mode === 'diagnostic') {
-    const diagnosticPool = selectBlueprintPool(diagnostic2026, questionBank);
-    const selected = [
-      ...diagnosticPool.filter((item) => item.section === 'Reading' && item.options?.length === 4 && item.skills.includes('r_inference')).slice(0, 3),
-      ...diagnosticPool.filter((item) => item.section === 'Listening' && item.options?.length === 4 && item.skills.includes('l_main_idea')).slice(0, 3),
-      ...diagnosticPool.filter((item) => item.taskType === 'Write an Email').slice(0, 2),
-      ...diagnosticPool.filter((item) => item.taskType === 'Take an Interview').slice(0, 2),
-    ];
+    const selected = selectBlueprintPool(diagnostic2026, questionBank);
     return Response.json({ blueprint: { id: diagnostic2026.id, name: diagnostic2026.name, sections: diagnostic2026.sections }, questions: selected.map(publicQuestion) });
   }
 
