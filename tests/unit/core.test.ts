@@ -12,6 +12,7 @@ import { contentCounts, grammarDrills, questionBank, vocabulary } from '@/conten
 import { validateGrammarDrills, validateQuestionBank, validateVocabulary, validSentenceOrdering } from '@/lib/content-validator';
 import { diagnostic2026, fullTest2026, fullTestB2026, selectBlueprintPool } from '@/config/test-blueprints';
 import { mergeProfileState } from '@/lib/profile-state';
+import { selectRotatingItem } from '@/lib/rotation';
 
 describe('differential score calculations', () => {
   it('produces materially different scores for different accuracy', () => {
@@ -137,5 +138,14 @@ describe('server-supporting pure contracts', () => {
   it('recovers the newest autosave and merges partial profile saves', () => {
     expect(recoverAutosave({ savedAt: '2026-08-26T10:00:00Z', value: 'local' }, { savedAt: '2026-08-26T09:00:00Z', value: 'remote' })?.value).toBe('local');
     expect(mergeProfileState({ targetScore: 88, weeklyHours: 8 }, { largerText: true })).toEqual({ targetScore: 88, weeklyHours: 8, largerText: true });
+  });
+  it('rotates to the least-used item and then the oldest item', () => {
+    const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(selectRotatingItem(items, { a: { attempts: 1, lastSeenAt: '2026-08-26T10:00:00Z' } })?.id).toBe('b');
+    expect(selectRotatingItem(items, {
+      a: { attempts: 1, lastSeenAt: '2026-08-26T10:00:00Z' },
+      b: { attempts: 1, lastSeenAt: '2026-08-26T08:00:00Z' },
+      c: { attempts: 1, lastSeenAt: '2026-08-26T09:00:00Z' },
+    })?.id).toBe('b');
   });
 });

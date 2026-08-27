@@ -136,3 +136,33 @@ test('an unconfigured tutor refuses instead of returning a canned reply', async 
   expect(await response.json()).toMatchObject({ configured: false });
   await client.dispose();
 });
+
+test('writing and speaking practice rotate after each saved response', async () => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+
+  async function nextTask(taskType: string) {
+    const response = await client.get(`/api/questions?mode=practice&taskType=${encodeURIComponent(taskType)}`);
+    expect(response.ok()).toBeTruthy();
+    return (await response.json() as { question: { id: string } }).question;
+  }
+
+  const firstWriting = await nextTask('Write an Email');
+  const savedWriting = await client.post('/api/responses', { data: {
+    questionId: firstWriting.id,
+    answer: 'Dear Coordinator, I am writing to explain the situation clearly, request your assistance, and suggest two practical times when I am available. Thank you for considering my request.',
+    timeSpentSeconds: 60,
+  } });
+  expect(savedWriting.ok()).toBeTruthy();
+  expect((await nextTask('Write an Email')).id).not.toBe(firstWriting.id);
+
+  const firstSpeaking = await nextTask('Listen and Repeat');
+  const savedSpeaking = await client.post('/api/responses', { data: {
+    questionId: firstSpeaking.id,
+    answer: 'A captured transcript for rotation coverage.',
+    timeSpentSeconds: 10,
+  } });
+  expect(savedSpeaking.ok()).toBeTruthy();
+  expect((await nextTask('Listen and Repeat')).id).not.toBe(firstSpeaking.id);
+  await client.dispose();
+});
