@@ -1,4 +1,4 @@
-export type SectionScores = { reading: number; listening: number; speaking: number; writing: number };
+export type SectionScores = { reading: number | null; listening: number | null; speaking: number | null; writing: number | null };
 export type ScoreEvidence = {
   section: keyof SectionScores;
   correct: number;
@@ -12,8 +12,11 @@ export function rawAccuracyToSectionScore(accuracy: number, difficultyAdjustment
   const bounded = Math.min(1, Math.max(0, accuracy));
   return clamp(30 * Math.pow(bounded, 0.82) + difficultyAdjustment, 0, 30);
 }
-export function totalScore(scores: SectionScores): number {
-  return clamp(scores.reading, 0, 30) + clamp(scores.listening, 0, 30) + clamp(scores.speaking, 0, 30) + clamp(scores.writing, 0, 30);
+export function totalScore(scores: SectionScores): number | null {
+  const values = [scores.reading, scores.listening, scores.speaking, scores.writing];
+  const completeScores = values.filter((score): score is number => score !== null);
+  if (completeScores.length !== values.length) return null;
+  return completeScores.reduce((sum, score) => sum + clamp(score, 0, 30), 0);
 }
 export function sectionConfidence(score: number, evidenceCount: number): [number, number] {
   const margin = evidenceCount >= 20 ? 2 : evidenceCount >= 8 ? 3 : evidenceCount >= 3 ? 5 : 7;
@@ -31,7 +34,7 @@ export function confidenceRange(score: number, evidenceCount: number, maximum = 
 }
 
 export function predictedSections(evidence: ScoreEvidence[]): SectionScores {
-  const result: SectionScores = { reading: 0, listening: 0, speaking: 0, writing: 0 };
+  const result: SectionScores = { reading: null, listening: null, speaking: null, writing: null };
   for (const section of Object.keys(result) as Array<keyof SectionScores>) {
     const rows = evidence.filter((item) => item.section === section);
     const attempts = rows.reduce((sum, item) => sum + item.attempts, 0);
@@ -45,7 +48,7 @@ export function predictedSections(evidence: ScoreEvidence[]): SectionScores {
       : evaluatedAccuracy === null
         ? objectiveAccuracy
         : (objectiveAccuracy * attempts + evaluatedAccuracy * evaluationCount) / (attempts + evaluationCount);
-    result[section] = combined === null ? 0 : rawAccuracyToSectionScore(combined);
+    result[section] = combined === null ? null : rawAccuracyToSectionScore(combined);
   }
   return result;
 }

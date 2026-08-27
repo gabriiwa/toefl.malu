@@ -4,13 +4,13 @@ import { predictedSections, sectionConfidence, totalConfidence, totalScore, type
 export type AuthenticatedUser = { id: string; email: string };
 export type PredictedScore = {
   sections: {
-    reading: { score: number; confidence: [number, number]; evidenceCount: number };
-    listening: { score: number; confidence: [number, number]; evidenceCount: number };
-    speaking: { score: number; confidence: [number, number]; evidenceCount: number };
-    writing: { score: number; confidence: [number, number]; evidenceCount: number };
+    reading: { score: number | null; confidence: [number, number] | null; evidenceCount: number };
+    listening: { score: number | null; confidence: [number, number] | null; evidenceCount: number };
+    speaking: { score: number | null; confidence: [number, number] | null; evidenceCount: number };
+    writing: { score: number | null; confidence: [number, number] | null; evidenceCount: number };
   };
-  total: number;
-  confidence: [number, number];
+  total: number | null;
+  confidence: [number, number] | null;
   drivers: Array<{ section: string; skill: string; mastery: number; attempts: number }>;
   evidenceCount: number;
 };
@@ -91,13 +91,14 @@ export async function getPredictedScore(userId: string): Promise<PredictedScore 
   const sections = Object.fromEntries((Object.keys(scores) as Array<keyof typeof scores>).map((section) => {
     const item = evidence.get(section);
     const count = (item?.attempts ?? 0) + (item?.evaluationCount ?? 0);
-    return [section, { score: scores[section], confidence: sectionConfidence(scores[section], count), evidenceCount: count }];
+    const score = scores[section];
+    return [section, { score, confidence: score === null ? null : sectionConfidence(score, count), evidenceCount: count }];
   })) as PredictedScore['sections'];
 
   return {
     sections,
     total,
-    confidence: totalConfidence(total, evidenceCount),
+    confidence: total === null ? null : totalConfidence(total, evidenceCount),
     drivers: (masteryRows.results as Array<Record<string, unknown>>).map((row) => ({
       section: String(row.section), skill: String(row.skill), mastery: Number(row.mastery), attempts: Number(row.attempts),
     })),

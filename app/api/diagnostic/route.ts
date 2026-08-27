@@ -22,10 +22,13 @@ export async function POST(request:Request){
  const saved=settings?JSON.parse(settings.value_json) as {weeklyHours?:number;preferredDays?:string[]}:{};
  const weaknesses=(lowest.results as Array<{section:string;skill:string;mastery:number}>);
  const plan=generateStudyPlan((saved.weeklyHours??6)*60,saved.preferredDays??[],weaknesses);
- await env.DB.batch([
-  env.DB.prepare("UPDATE test_attempts SET status='submitted',submitted_at=?,total_score=?,confidence_min=?,confidence_max=?,result_json=?,updated_at=? WHERE id=? AND user_id=?").bind(now,prediction.total,prediction.confidence[0],prediction.confidence[1],JSON.stringify(prediction),now,parsed.data.attemptId,user.id),
-  env.DB.prepare('INSERT INTO score_snapshots (id,user_id,source,source_id,taken_at,reading,listening,speaking,writing,total,confidence_low,confidence_high) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,'diagnostic',parsed.data.attemptId,now,prediction.sections.reading.score,prediction.sections.listening.score,prediction.sections.speaking.score,prediction.sections.writing.score,prediction.total,prediction.confidence[0],prediction.confidence[1]),
+ const writes = [
+  env.DB.prepare("UPDATE test_attempts SET status='submitted',submitted_at=?,total_score=?,confidence_min=?,confidence_max=?,result_json=?,updated_at=? WHERE id=? AND user_id=?").bind(now,prediction.total,prediction.confidence?.[0]??null,prediction.confidence?.[1]??null,JSON.stringify(prediction),now,parsed.data.attemptId,user.id),
   env.DB.prepare('INSERT INTO study_plans (id,user_id,start_date,end_date,plan_json,source,version,created_at,updated_at) VALUES (?,?,?,?,? ,?,1,?,?)').bind(crypto.randomUUID(),user.id,now.slice(0,10),null,JSON.stringify(plan),'diagnostic',now,now),
- ]);
+ ];
+ if(prediction.total!==null&&prediction.confidence){
+  writes.push(env.DB.prepare('INSERT INTO score_snapshots (id,user_id,source,source_id,taken_at,reading,listening,speaking,writing,total,confidence_low,confidence_high) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,'diagnostic',parsed.data.attemptId,now,prediction.sections.reading.score,prediction.sections.listening.score,prediction.sections.speaking.score,prediction.sections.writing.score,prediction.total,prediction.confidence[0],prediction.confidence[1]));
+ }
+ await env.DB.batch(writes);
  return Response.json({prediction,priorities:lowest.results,strengths:highest.results});
 }

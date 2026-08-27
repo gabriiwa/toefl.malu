@@ -35,7 +35,7 @@ test('a clean account has an honest empty state and persists a practice mistake'
   await context.close();
 });
 
-test('different diagnostic answer sets receive different persisted baselines', async () => {
+test('different diagnostic answers persist section evidence without fabricating a total', async () => {
   const high = await signedInClient();
   await high.delete('/api/account');
 
@@ -57,7 +57,16 @@ test('different diagnostic answer sets receive different persisted baselines', a
     }
     const finish = await client.post('/api/diagnostic', { data: { attemptId } });
     expect(finish.ok()).toBeTruthy();
-    return (await finish.json() as { prediction: { total: number } }).prediction.total;
+    const prediction = (await finish.json() as { prediction: {
+      total: number | null;
+      sections: Record<'reading' | 'listening' | 'speaking' | 'writing', { score: number | null }>;
+    } }).prediction;
+    expect(prediction.total).toBeNull();
+    expect(prediction.sections.speaking.score).toBeNull();
+    expect(prediction.sections.writing.score).toBeNull();
+    const scores = await client.get('/api/scores');
+    expect((await scores.json() as { snapshots: unknown[] }).snapshots).toEqual([]);
+    return (prediction.sections.reading.score ?? 0) + (prediction.sections.listening.score ?? 0);
   }
 
   const highScore = await finishDiagnostic(high, true);

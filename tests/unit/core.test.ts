@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
+import { predictedSections, rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
 import { selectAdaptiveQuestion } from '@/lib/adaptive';
 import { generateStudyPlan } from '@/lib/study-plan';
 import { scheduleReview } from '@/lib/spaced-repetition';
@@ -26,6 +26,12 @@ describe('differential score calculations', () => {
   it('always sums sections and validates every target above the maximum consistently', () => {
     expect(totalScore({ reading: 18, listening: 20, speaking: 14, writing: 16 })).toBe(68);
     for (const target of [121, 130, 999]) expect(validateTarget(target).message).toContain('maximum supported TOEFL score');
+  });
+  it('keeps missing section evidence unknown and refuses to manufacture a total', () => {
+    const sections = predictedSections([{ section: 'reading', correct: 4, attempts: 5 }]);
+    expect(sections.reading).toBeGreaterThan(0);
+    expect(sections).toMatchObject({ listening: null, speaking: null, writing: null });
+    expect(totalScore(sections)).toBeNull();
   });
 });
 

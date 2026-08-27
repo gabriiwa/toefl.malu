@@ -46,8 +46,8 @@ export async function POST(request:Request){
  if(!isActionAllowed('submit',attempt.mode==='strict'))return Response.json({error:'Submission is not allowed.'},{status:423});
  const prediction=await getPredictedScore(user.id);
  await env.DB.prepare("UPDATE test_attempts SET status = 'submitted', submitted_at = ?, total_score = ?, confidence_min = ?, confidence_max = ?, result_json = ?, updated_at = ? WHERE id = ? AND user_id = ?")
-  .bind(nowIso,prediction?.total??null,prediction?.confidence[0]??null,prediction?.confidence[1]??null,JSON.stringify(prediction),nowIso,parsed.data.attemptId,user.id).run();
- if(prediction)await env.DB.prepare('INSERT INTO score_snapshots (id,user_id,source,source_id,taken_at,reading,listening,speaking,writing,total,confidence_low,confidence_high) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+  .bind(nowIso,prediction?.total??null,prediction?.confidence?.[0]??null,prediction?.confidence?.[1]??null,JSON.stringify(prediction),nowIso,parsed.data.attemptId,user.id).run();
+ if(prediction?.total!==null&&prediction?.total!==undefined&&prediction.confidence)await env.DB.prepare('INSERT INTO score_snapshots (id,user_id,source,source_id,taken_at,reading,listening,speaking,writing,total,confidence_low,confidence_high) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
   .bind(crypto.randomUUID(),user.id,'mock',parsed.data.attemptId,nowIso,prediction.sections.reading.score,prediction.sections.listening.score,prediction.sections.speaking.score,prediction.sections.writing.score,prediction.total,prediction.confidence[0],prediction.confidence[1]).run();
  return Response.json({ok:true,prediction});
 }
