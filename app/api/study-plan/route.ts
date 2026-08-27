@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getLatestStudyPlan, requestUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, getLatestStudyPlan, requestUser } from '@/lib/server/database';
 
 const daySchema = z.object({
   day: z.string().min(1).max(24),
@@ -13,6 +13,7 @@ const daySchema = z.object({
 });
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
 

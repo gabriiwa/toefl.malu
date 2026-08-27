@@ -26,8 +26,8 @@ export const schemaInventory = {
 };
 
 export class SchemaInitializationError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'SchemaInitializationError';
   }
 }
@@ -49,6 +49,9 @@ function isDuplicateColumnError(error: unknown): boolean {
 }
 
 async function applyStatement(database: D1Database, sql: string): Promise<void> {
+  // D1 owns runtime PRAGMA policy, and its client API does not support every
+  // PRAGMA accepted by local SQLite. They are not part of the application schema.
+  if (/^PRAGMA\b/i.test(sql)) return;
   const addColumn = sql.match(addColumnPattern);
   if (addColumn && await columnExists(database, addColumn[1], addColumn[2])) return;
   try {
@@ -64,16 +67,22 @@ async function initialiseSchema(database: D1Database): Promise<void> {
   for (const statement of migrationStatements) {
     try {
       await applyStatement(database, statement.sql);
-    } catch {
-      throw new SchemaInitializationError(`Schema not initialised: failed to apply "${statement.file}" from drizzle/. Check the D1 binding and committed migration.`);
+    } catch (error) {
+      throw new SchemaInitializationError(
+        `Schema not initialised: failed to apply "${statement.file}" from drizzle/. Check the D1 binding and committed migration.`,
+        { cause: error },
+      );
     }
   }
 
   let existing: D1Result<{ name: string }>;
   try {
     existing = await database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all<{ name: string }>();
-  } catch {
-    throw new SchemaInitializationError('Schema not initialised: D1 could not verify the committed drizzle migrations.');
+  } catch (error) {
+    throw new SchemaInitializationError(
+      'Schema not initialised: D1 could not verify the committed drizzle migrations.',
+      { cause: error },
+    );
   }
   const existingNames = new Set(existing.results.map((item) => item.name));
   const missing = schemaInventory.tables.find((table) => !existingNames.has(table));

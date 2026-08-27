@@ -1,10 +1,11 @@
 import { getSpeechToTextProvider } from '@/lib/ai/providers';
-import { consumeRateLimit, requestUser, upsertUser } from '@/lib/server/database';
+import { consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const allowedTypes = new Set(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/mpeg']);
 
 export async function POST(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (!(await consumeRateLimit(user.id, 'transcribe', 10))) {

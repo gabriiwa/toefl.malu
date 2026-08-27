@@ -3,12 +3,13 @@ import { questionBank, publicQuestion } from '@/content';
 import { diagnostic2026, selectBlueprintPool, testBlueprints } from '@/config/test-blueprints';
 import { selectAdaptiveQuestion } from '@/lib/adaptive';
 import { validateQuestionBank } from '@/lib/content-validator';
-import { requestUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, requestUser } from '@/lib/server/database';
 import { selectRotatingItem } from '@/lib/rotation';
 
 const contentErrors = validateQuestionBank(questionBank).filter((issue) => issue.severity === 'error');
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (contentErrors.length) return Response.json({ error: 'The content bank failed validation.' }, { status: 500 });

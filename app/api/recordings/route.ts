@@ -1,17 +1,19 @@
 import { env } from 'cloudflare:workers';
-import { consumeRateLimit, requestUser, upsertUser } from '@/lib/server/database';
+import { consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const MAX_DURATION_MS = 120_000;
 const allowedTypes = new Set(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/mpeg']);
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request); if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const result = await env.DB.prepare('SELECT id, mime_type, byte_size, duration_ms, created_at FROM audio_recordings WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 50').bind(user.id).all();
   return Response.json({ recordings: result.results });
 }
 
 export async function POST(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request); if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const form = await request.formData(); const file = form.get('audio');
   const durationMs = Number(form.get('durationMs')); const storageConsent = form.get('storageConsent') === 'true' || form.get('consent') === 'true';
@@ -42,6 +44,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request); if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const id = new URL(request.url).searchParams.get('id'); if (!id) return Response.json({ error: 'Recording id required.' }, { status: 400 });
   const row = await env.DB.prepare('SELECT object_key FROM audio_recordings WHERE id = ? AND user_id = ? AND deleted_at IS NULL').bind(id, user.id).first<{ object_key: string }>();

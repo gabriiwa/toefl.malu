@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { getQuestionById } from '@/content';
 import { isActionAllowed } from '@/lib/simulation';
-import { getPredictedScore, requestUser, upsertUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, getPredictedScore, requestUser, upsertUser } from '@/lib/server/database';
 
 const schema = z.object({
   questionId: z.string().min(1).max(100),
@@ -14,6 +14,7 @@ const schema = z.object({
 const normalized = (value: unknown) => typeof value === 'string' ? value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() : JSON.stringify(value);
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const attemptId = new URL(request.url).searchParams.get('attemptId');
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const parsed = schema.safeParse(await request.json());

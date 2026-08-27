@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { testBlueprints } from '@/config/test-blueprints';
-import { getPredictedScore, requestUser, upsertUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, getPredictedScore, requestUser, upsertUser } from '@/lib/server/database';
 import { isActionAllowed, recoverAutosave } from '@/lib/simulation';
 
 const startSchema = z.object({ action:z.literal('start'), blueprintId:z.string().max(100), strict:z.boolean().default(true) }).strict();
@@ -10,6 +10,7 @@ const postSchema = z.discriminatedUnion('action',[startSchema,submitSchema]);
 const saveSchema = z.object({ attemptId:z.string().uuid(), runtimeState:z.record(z.string(),z.unknown()) }).strict();
 
 export async function GET(request:Request){
+ await ensureDatabaseSchema();
  const user=requestUser(request); if(!user)return Response.json({error:'Sign in required.'},{status:401});
  const row=await env.DB.prepare("SELECT id, blueprint_id, mode, status, started_at, expires_at, runtime_state FROM test_attempts WHERE user_id = ? AND status = 'in-progress' ORDER BY started_at DESC LIMIT 1").bind(user.id).first<Record<string,unknown>>();
  if(!row)return Response.json({attempt:null});
@@ -21,6 +22,7 @@ export async function GET(request:Request){
 }
 
 export async function POST(request:Request){
+ await ensureDatabaseSchema();
  const user=requestUser(request); if(!user)return Response.json({error:'Sign in required.'},{status:401});
  const parsed=postSchema.safeParse(await request.json()); if(!parsed.success)return Response.json({error:'Invalid test request.'},{status:400});
  await upsertUser(user); const now=new Date(); const nowIso=now.toISOString();
@@ -54,6 +56,7 @@ export async function POST(request:Request){
 }
 
 export async function PUT(request:Request){
+ await ensureDatabaseSchema();
  const user=requestUser(request); if(!user)return Response.json({error:'Sign in required.'},{status:401});
  const parsed=saveSchema.safeParse(await request.json()); if(!parsed.success)return Response.json({error:'Invalid autosave.'},{status:400});
  const attempt=await env.DB.prepare('SELECT mode,status,expires_at FROM test_attempts WHERE id = ? AND user_id = ?').bind(parsed.data.attemptId,user.id).first<{mode:string;status:string;expires_at:string}>();

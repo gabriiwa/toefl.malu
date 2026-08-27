@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { consumeRateLimit, requestUser } from '@/lib/server/database';
+import { consumeRateLimit, ensureDatabaseSchema, requestUser } from '@/lib/server/database';
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (!(await consumeRateLimit(user.id, 'account-export', 3, 3_600))) {
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (!(await consumeRateLimit(user.id, 'account-delete', 2, 3_600))) {

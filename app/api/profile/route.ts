@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import {
+  ensureDatabaseSchema,
   requestUser,
   upsertUser,
 } from "@/lib/server/database";
@@ -26,6 +27,7 @@ const stateSchema = z
   .strict();
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user)
     return Response.json(
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user)
     return Response.json(

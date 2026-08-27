@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { getTutorProvider } from '@/lib/ai/providers';
-import { consumeRateLimit, hasActiveStrictAttempt, requestUser } from '@/lib/server/database';
+import { consumeRateLimit, ensureDatabaseSchema, hasActiveStrictAttempt, requestUser } from '@/lib/server/database';
 
 const schema = z.object({
   message: z.string().min(1).max(4_000),
@@ -8,6 +8,7 @@ const schema = z.object({
 }).strict();
 
 export async function POST(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (await hasActiveStrictAttempt(user.id)) {

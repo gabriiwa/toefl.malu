@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { getSpeakingEvaluator, getWritingEvaluator } from '@/lib/ai/providers';
 import { assertEvidenceGrounded, AiValidationError } from '@/lib/ai/verify-evidence';
-import { consumeRateLimit, requestUser, upsertUser } from '@/lib/server/database';
+import { consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
 import { alignWords } from '@/lib/word-alignment';
 
 const wordSchema = z.object({ word: z.string(), start: z.number().optional(), end: z.number().optional() });
@@ -23,6 +23,7 @@ const requestSchema = z.discriminatedUnion('type', [
 ]);
 
 export async function POST(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   if (!(await consumeRateLimit(user.id, 'evaluation', 12))) {

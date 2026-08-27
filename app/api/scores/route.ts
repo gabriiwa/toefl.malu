@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { getPredictedScore, requestUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, getPredictedScore, requestUser } from '@/lib/server/database';
 
 export async function GET(request: Request) {
+  await ensureDatabaseSchema();
   const user = requestUser(request);
   if (!user) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const [prediction, snapshots, accuracy] = await Promise.all([

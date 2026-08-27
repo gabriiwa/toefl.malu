@@ -1,12 +1,13 @@
 import { env } from 'cloudflare:workers';
 import { z } from 'zod';
-import { getPredictedScore, requestUser } from '@/lib/server/database';
+import { ensureDatabaseSchema, getPredictedScore, requestUser } from '@/lib/server/database';
 import { generateStudyPlan } from '@/lib/study-plan';
 import { questionBank } from '@/content';
 import { selectBlueprintPool, testBlueprints } from '@/config/test-blueprints';
 
 const schema=z.object({attemptId:z.string().uuid()}).strict();
 export async function POST(request:Request){
+ await ensureDatabaseSchema();
  const user=requestUser(request); if(!user)return Response.json({error:'Sign in required.'},{status:401});
  const parsed=schema.safeParse(await request.json()); if(!parsed.success)return Response.json({error:'Invalid diagnostic completion.'},{status:400});
  const attempt=await env.DB.prepare('SELECT blueprint_id,status,expires_at FROM test_attempts WHERE id = ? AND user_id = ?').bind(parsed.data.attemptId,user.id).first<{blueprint_id:string;status:string;expires_at:string}>();
