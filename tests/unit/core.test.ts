@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { globSync } from 'node:fs';
 import { predictedSections, rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
 import { selectAdaptiveQuestion } from '@/lib/adaptive';
 import { generateStudyPlan } from '@/lib/study-plan';
@@ -136,6 +138,19 @@ describe('server-supporting pure contracts', () => {
     expect(schemaInventory.tables).toHaveLength(26);
     expect(schemaInventory.indexes).toHaveLength(16);
     expect(migrationStatements.every((statement) => statement.sql.length > 0)).toBe(true);
+  });
+  it('keeps D1-incompatible PRAGMAs soft and schema I/O request-scoped', () => {
+    expect(migrationStatements.filter((statement) => /^PRAGMA/i.test(statement.sql))).toHaveLength(4);
+
+    const databaseSource = readFileSync('lib/server/database.ts', 'utf8');
+    expect(databaseSource).not.toMatch(/^\s*await\s+ensureSchema\(/m);
+
+    for (const routePath of globSync('app/api/**/route.ts')) {
+      const routeSource = readFileSync(routePath, 'utf8');
+      for (const match of routeSource.matchAll(/export async function (?:GET|POST|PUT|PATCH|DELETE)\([^)]*\)\s*\{\s*([^\r\n]+)/g)) {
+        expect(match[1].trim(), routePath).toBe('await ensureDatabaseSchema();');
+      }
+    }
   });
   it('expires timers and changes warnings as time falls', () => {
     expect(tickTimer({ remainingSeconds: 1, running: true, expired: false }, 2)).toEqual({ remainingSeconds: 0, running: false, expired: true });

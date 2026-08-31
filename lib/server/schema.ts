@@ -51,7 +51,7 @@ function isDuplicateColumnError(error: unknown): boolean {
 async function applyStatement(database: D1Database, sql: string): Promise<void> {
   // D1 owns runtime PRAGMA policy, and its client API does not support every
   // PRAGMA accepted by local SQLite. They are not part of the application schema.
-  if (/^PRAGMA\b/i.test(sql)) return;
+  if (/^PRAGMA/i.test(sql)) return;
   const addColumn = sql.match(addColumnPattern);
   if (addColumn && await columnExists(database, addColumn[1], addColumn[2])) return;
   try {
