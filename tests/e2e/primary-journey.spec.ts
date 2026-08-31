@@ -41,6 +41,26 @@ test('a clean account has an honest empty state and persists a practice mistake'
   await context.close();
 });
 
+test('a plain-text 500 shows a practice error instead of a permanent spinner', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/signin-with-chatgpt?return_to=/');
+  await page.waitForURL('/');
+  await page.route('**/api/questions?*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get('mode') === 'practice' && !url.searchParams.has('taskType')) {
+      await route.fulfill({ status: 500, contentType: 'text/plain', body: 'upstream failed' });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto('/practice');
+  await expect(page.getByRole('alert')).toContainText('Practice question could not be loaded.');
+  await expect(page.getByText('Selecting your next question…')).toHaveCount(0);
+  await context.close();
+});
+
 test('different diagnostic answers persist section evidence and generate a visible study plan', async ({ browser }) => {
   const high = await signedInClient();
   await high.delete('/api/account');
