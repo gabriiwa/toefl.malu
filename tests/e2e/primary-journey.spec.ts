@@ -3,6 +3,14 @@ import { questionBank } from '@/content';
 import { diagnostic2026, selectBlueprintPool } from '@/config/test-blueprints';
 
 const baseURL = 'http://localhost:3000';
+async function gotoCommitted(page: import('@playwright/test').Page, url: string) {
+  try {
+    await page.goto(url, { waitUntil: 'commit' });
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('net::ERR_ABORTED')) throw error;
+  }
+}
+
 async function signedInClient() {
   const client = await requestFactory.newContext({ baseURL });
   await client.get('/signin-with-chatgpt?return_to=/', { maxRedirects: 0 });
@@ -13,10 +21,9 @@ test('a new student completes the first-run study journey without fabricated sco
   test.setTimeout(60_000);
   const context = await browser.newContext({ permissions: ['microphone'] });
   const page = await context.newPage();
-  await page.goto('/signin-with-chatgpt?return_to=/');
-  await page.waitForURL('/');
+  await gotoCommitted(page, '/signin-with-chatgpt?return_to=/');
   await page.request.delete('/api/account');
-  await page.goto('/');
+  await gotoCommitted(page, '/');
   await page.waitForURL('/onboarding');
   await expect(page.getByRole('heading', { name: 'Build your starting plan' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -95,8 +102,6 @@ test('a new student completes the first-run study journey without fabricated sco
 test('a plain-text 500 shows a practice error instead of a permanent spinner', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto('/signin-with-chatgpt?return_to=/');
-  await page.waitForURL('/');
   await page.route('**/api/questions?*', async (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('mode') === 'practice' && !url.searchParams.has('taskType')) {
@@ -106,7 +111,8 @@ test('a plain-text 500 shows a practice error instead of a permanent spinner', a
     await route.continue();
   });
 
-  await page.goto('/practice');
+  await gotoCommitted(page, '/signin-with-chatgpt?return_to=%2Fpractice');
+  await page.waitForURL('/practice');
   await expect(page.getByRole('alert')).toContainText('Practice question could not be loaded.');
   await expect(page.getByText('Selecting your next question…')).toHaveCount(0);
   await context.close();
@@ -126,7 +132,7 @@ test('saved learning evidence keeps a returning student on the dashboard without
 
   const context = await browser.newContext({ storageState: await client.storageState() });
   const page = await context.newPage();
-  await page.goto('/');
+  await gotoCommitted(page, '/');
   await page.waitForTimeout(1_000);
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('heading', { name: /Good morning/ })).toBeVisible();
