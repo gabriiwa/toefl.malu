@@ -1,5 +1,6 @@
 import { getSpeechToTextProvider } from '@/lib/ai/providers';
-import { consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
+import { DAILY_PROVIDER_LIMIT } from '@/lib/rate-limit';
+import { consumeDailyRateLimit, consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const allowedTypes = new Set(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mp4', 'audio/mpeg']);
@@ -28,6 +29,9 @@ export async function POST(request: Request) {
       { configured: false, error: 'Speech-to-text is not configured — feedback on this task is unavailable.' },
       { status: 503 },
     );
+  }
+  if (!(await consumeDailyRateLimit(user.id, 'transcribe', DAILY_PROVIDER_LIMIT))) {
+    return Response.json({ error: 'Daily transcription limit reached. It resets tomorrow.' }, { status: 429 });
   }
 
   try {

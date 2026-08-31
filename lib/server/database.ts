@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { predictedSections, sectionConfidence, totalConfidence, totalScore, type ScoreEvidence } from '@/lib/scoring';
+import { secondsUntilNextUtcDay } from '@/lib/rate-limit';
 import { ensureSchema } from '@/lib/server/schema';
 
 export function ensureDatabaseSchema(): Promise<void> {
@@ -59,16 +60,22 @@ export async function getLatestStudyPlan(userId: string): Promise<SavedStudyPlan
 export async function consumeRateLimit(userId: string, scope: string, limit: number, windowSeconds = 60): Promise<boolean> {
   const key = `${scope}:${userId}`;
   const now = Math.floor(Date.now() / 1_000);
-  const row = await env.DB.prepare('SELECT count, reset_at FROM rate_limits WHERE key = ?').bind(key).first<{ count: number; reset_at: number }>();
+  let row = await env.DB.prepare('SELECT count, reset_at FROM rate_limits WHERE key = ?').bind(key).first<{ count: number; reset_at: number }>();
   if (!row || row.reset_at <= now) {
-    await env.DB.prepare('INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, reset_at = excluded.reset_at')
-      .bind(key, now + windowSeconds).run();
-    return true;
+    const reset = await env.DB.prepare(`INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+      ON CONFLICT(key) DO UPDATE SET count = 1, reset_at = excluded.reset_at WHERE rate_limits.reset_at <= ?`)
+      .bind(key, now + windowSeconds, now).run();
+    if (Number(reset.meta.changes ?? 0) === 1) return true;
+    row = await env.DB.prepare('SELECT count, reset_at FROM rate_limits WHERE key = ?').bind(key).first<{ count: number; reset_at: number }>();
   }
-  if (row.count >= limit) return false;
+  if (!row || row.count >= limit) return false;
   const result = await env.DB.prepare('UPDATE rate_limits SET count = count + 1 WHERE key = ? AND count < ? AND reset_at > ?')
     .bind(key, limit, now).run();
   return Number(result.meta.changes ?? 0) === 1;
+}
+
+export function consumeDailyRateLimit(userId: string, scope: string, limit: number): Promise<boolean> {
+  return consumeRateLimit(userId, `daily:${scope}`, limit, secondsUntilNextUtcDay());
 }
 
 export async function hasActiveStrictAttempt(userId: string): Promise<boolean> {

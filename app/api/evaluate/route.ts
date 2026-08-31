@@ -2,7 +2,8 @@ import { env } from 'cloudflare:workers';
 import { z } from 'zod';
 import { getSpeakingEvaluator, getWritingEvaluator } from '@/lib/ai/providers';
 import { assertEvidenceGrounded, AiValidationError } from '@/lib/ai/verify-evidence';
-import { consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
+import { DAILY_PROVIDER_LIMIT } from '@/lib/rate-limit';
+import { consumeDailyRateLimit, consumeRateLimit, ensureDatabaseSchema, requestUser, upsertUser } from '@/lib/server/database';
 import { alignWords } from '@/lib/word-alignment';
 
 const wordSchema = z.object({ word: z.string(), start: z.number().optional(), end: z.number().optional() });
@@ -40,6 +41,9 @@ export async function POST(request: Request) {
       { configured: false, error: 'AI evaluation is not configured — feedback on this task is unavailable.' },
       { status: 503 },
     );
+  }
+  if (!(await consumeDailyRateLimit(user.id, 'evaluation', DAILY_PROVIDER_LIMIT))) {
+    return Response.json({ error: 'Daily evaluation limit reached. It resets tomorrow.' }, { status: 429 });
   }
 
   try {

@@ -16,6 +16,7 @@ import { mergeProfileState } from '@/lib/profile-state';
 import { selectRotatingItem } from '@/lib/rotation';
 import { lessonLibrary } from '@/content/lessons';
 import { migrationStatements, schemaInventory } from '@/lib/server/schema';
+import { DAILY_PROVIDER_LIMIT, secondsUntilNextUtcDay } from '@/lib/rate-limit';
 
 describe('differential score calculations', () => {
   it('produces materially different scores for different accuracy', () => {
@@ -36,6 +37,22 @@ describe('differential score calculations', () => {
     expect(sections.reading).toBeGreaterThan(0);
     expect(sections).toMatchObject({ listening: null, speaking: null, writing: null });
     expect(totalScore(sections)).toBeNull();
+  });
+});
+
+describe('provider spending limits', () => {
+  it('caps each provider operation at sixty uses until the next UTC day', () => {
+    expect(DAILY_PROVIDER_LIMIT).toBe(60);
+    expect(secondsUntilNextUtcDay(new Date('2026-08-31T23:59:30.500Z'))).toBe(30);
+    expect(secondsUntilNextUtcDay(new Date('2026-08-31T00:00:00.000Z'))).toBe(86_400);
+  });
+
+  it('guards both paid provider routes with a clear next-day message', () => {
+    for (const route of ['app/api/transcribe/route.ts', 'app/api/evaluate/route.ts']) {
+      const source = readFileSync(route, 'utf8');
+      expect(source).toContain('consumeDailyRateLimit');
+      expect(source).toContain('limit reached. It resets tomorrow.');
+    }
   });
 });
 
