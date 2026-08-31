@@ -120,19 +120,25 @@ export default function CoachApp({ user, initialScreen }: Props) {
   const [scores, setScores] = useState<ScorePayload>({ prediction: null, snapshots: [], accuracy: [] });
   const [scoreLoading, setScoreLoading] = useState(Boolean(user));
   const [profileLoading, setProfileLoading] = useState(Boolean(user));
+  const [scoreTtfbMs, setScoreTtfbMs] = useState<number | null>(null);
+  const [showScoreTiming, setShowScoreTiming] = useState(false);
 
   const refreshScores = useCallback(async () => {
     if (!user) { setScoreLoading(false); return; }
     try {
       const response = await fetch("/api/scores", { cache: "no-store" });
       if (!response.ok) throw new Error("Progress could not be loaded.");
-      setScores(await json<ScorePayload>(response));
+      const nextScores = await json<ScorePayload>(response);
+      const timing = performance.getEntriesByName(response.url, "resource").at(-1) as PerformanceResourceTiming | undefined;
+      if (timing) setScoreTtfbMs(Math.round(timing.responseStart - timing.startTime));
+      setScores(nextScores);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Progress could not be loaded.");
     } finally { setScoreLoading(false); }
   }, [user]);
 
   useEffect(() => { void refreshScores(); }, [refreshScores]);
+  useEffect(() => { setShowScoreTiming(new URLSearchParams(window.location.search).get("perf") === "scores"); }, []);
   useEffect(() => {
     if (!user) { setProfileLoading(false); return; }
     void (async () => {
@@ -194,6 +200,7 @@ export default function CoachApp({ user, initialScreen }: Props) {
 
   return (
     <main data-high-contrast-charts={highContrastCharts} className={`min-h-screen bg-[#f7f8f5] text-[#1f2b2a] ${reducedMotion ? "coach-reduced-motion" : ""} ${largerText ? "coach-large-text" : ""}`}>
+      {showScoreTiming && <output data-testid="scores-ttfb" className="sr-only">Scores TTFB: {scoreTtfbMs === null ? "pending" : `${scoreTtfbMs} ms`}</output>}
       {toast && <div role="status" className="fixed right-5 top-5 z-[80] flex items-center gap-2 rounded-xl bg-[#174f47] px-4 py-3 text-sm font-semibold text-white shadow-xl"><CheckCircle2 size={17} />{toast}</div>}
       {error && <div role="alert" className="fixed bottom-5 right-5 z-[80] flex max-w-sm items-start gap-2 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm text-red-700 shadow-xl"><AlertCircle size={17} className="mt-0.5 shrink-0" />{error}<button onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></div>}
       {mobileOpen && <button className="fixed inset-0 z-40 bg-black/30 lg:hidden" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
