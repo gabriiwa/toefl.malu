@@ -12,10 +12,10 @@ All displayed predictions are unofficial estimates and are not produced, reviewe
 - D1-backed mastery, snapshots, rate limits, strict deadlines, and five-second mock autosave.
 - A typed original bank covering every current task type, plus vocabulary and grammar modules.
 - MediaRecorder capture, private R2 playback/deletion, separate storage and training consent records.
-- Optional named OpenAI adapters for transcription, text-to-speech, and schema-constrained evaluations.
+- Optional named Gemini adapters for transcription, text-to-speech, tutoring, and schema-constrained evaluations.
 - Deterministic Listen-and-Repeat word alignment and mandatory verbatim-evidence validation.
 
-When `OPENAI_API_KEY` is absent, speech, scored AI feedback, and tutoring return `503 { configured: false }`. The interface explains that the capability is unavailable; it never fabricates a transcript, score, or tutor reply.
+When `GEMINI_API_KEY` is absent, speech, scored AI feedback, and tutoring return `503 { configured: false }`. The interface explains that the capability is unavailable; it never fabricates a transcript, score, or tutor reply.
 
 ## Local setup
 
@@ -40,15 +40,15 @@ The local Sites runtime supplies D1 (`DB`), R2 (`FILES`), and a development iden
 
 `npm run check` runs the complete CI sequence.
 
-## Optional OpenAI configuration
+## Optional Gemini configuration
 
 Set these as server-side hosted secrets or values; never use a `NEXT_PUBLIC_` prefix:
 
-- `OPENAI_API_KEY`
-- `OPENAI_EVALUATION_MODEL` (default `gpt-4.1-mini`)
-- `OPENAI_TUTOR_MODEL` (default `OPENAI_EVALUATION_MODEL`)
-- `OPENAI_TRANSCRIBE_MODEL` (default `gpt-4o-mini-transcribe`)
-- `OPENAI_TTS_MODEL` (default `gpt-4o-mini-tts`)
+- `GEMINI_API_KEY`
+- `GEMINI_EVALUATION_MODEL` (default `gemini-3.7-flash`)
+- `GEMINI_TUTOR_MODEL` (default `GEMINI_EVALUATION_MODEL`)
+- `GEMINI_TRANSCRIBE_MODEL` (default `gemini-3.5-transcribe`)
+- `GEMINI_TTS_MODEL` (default `gemini-3.1-flash-tts-preview`)
 
 The adapter records provider, model, rubric version, and prompt version with each evaluation. Output is schema-validated and rejected when purported student quotations are not present in the actual submission.
 
