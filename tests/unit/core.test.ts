@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { globSync } from 'node:fs';
 import { predictedSections, rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
@@ -169,6 +169,56 @@ describe('server-supporting pure contracts', () => {
         expect(match[1].trim(), routePath).toBe('await ensureDatabaseSchema();');
       }
     }
+  });
+  it('returns after one sentinel query when the schema is already present', async () => {
+    vi.resetModules();
+    const { ensureSchema, schemaSentinel: sentinel } = await import('@/lib/server/schema');
+    const prepared: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        prepared.push(sql);
+        return {
+          bind() { return this; },
+          first: async () => ({ ready: 1 }),
+        };
+      },
+      batch: async () => { throw new Error('batch must not run on the sentinel path'); },
+    } as unknown as D1Database;
+
+    await ensureSchema(database);
+    expect(prepared).toEqual([sentinel.query]);
+  });
+  it('batches column inspection and migration application before table verification', async () => {
+    vi.resetModules();
+    const schema = await import('@/lib/server/schema');
+    const prepared: string[] = [];
+    const batches: string[][] = [];
+    let verificationRan = false;
+    const database = {
+      prepare(sql: string) {
+        prepared.push(sql);
+        return {
+          sql,
+          bind() { return this; },
+          first: async () => null,
+          all: async () => {
+            verificationRan = true;
+            return { results: schema.schemaInventory.tables.map((name) => ({ name })) };
+          },
+        };
+      },
+      batch: async (statements: Array<{ sql: string }>) => {
+        batches.push(statements.map((statement) => statement.sql));
+        return statements.map(() => ({ results: [] }));
+      },
+    } as unknown as D1Database;
+
+    await schema.ensureSchema(database);
+    expect(prepared[0]).toBe(schema.schemaSentinel.query);
+    expect(batches).toHaveLength(2);
+    expect(batches[0].every((sql) => /^PRAGMA table_info/i.test(sql))).toBe(true);
+    expect(batches[1]).toHaveLength(schema.migrationStatements.filter((statement) => !/^PRAGMA/i.test(statement.sql)).length);
+    expect(verificationRan).toBe(true);
   });
   it('expires timers and changes warnings as time falls', () => {
     expect(tickTimer({ remainingSeconds: 1, running: true, expired: false }, 2)).toEqual({ remainingSeconds: 0, running: false, expired: true });

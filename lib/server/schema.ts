@@ -25,6 +25,11 @@ export const schemaInventory = {
   indexes: migrationStatements.flatMap((statement) => statement.sql.match(createIndexPattern)?.[1] ?? []),
 };
 
+export const schemaSentinel = {
+  table: 'rate_limits',
+  query: "SELECT 1 AS ready FROM sqlite_schema WHERE type = 'table' AND name = ? LIMIT 1",
+};
+
 export class SchemaInitializationError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -39,40 +44,55 @@ function quoteIdentifier(identifier: string): string {
   return `"${identifier}"`;
 }
 
-async function columnExists(database: D1Database, table: string, column: string): Promise<boolean> {
-  const result = await database.prepare(`PRAGMA table_info(${quoteIdentifier(table)})`).all<{ name: string }>();
-  return result.results.some((item) => item.name === column);
-}
-
 function isDuplicateColumnError(error: unknown): boolean {
   return error instanceof Error && /duplicate column name/i.test(error.message);
 }
 
-async function applyStatement(database: D1Database, sql: string): Promise<void> {
-  // D1 owns runtime PRAGMA policy, and its client API does not support every
-  // PRAGMA accepted by local SQLite. They are not part of the application schema.
-  if (/^PRAGMA/i.test(sql)) return;
-  const addColumn = sql.match(addColumnPattern);
-  if (addColumn && await columnExists(database, addColumn[1], addColumn[2])) return;
+async function schemaIsPresent(database: D1Database): Promise<boolean> {
   try {
-    await database.prepare(sql).run();
+    return Boolean(await database.prepare(schemaSentinel.query).bind(schemaSentinel.table).first<{ ready: number }>());
   } catch (error) {
-    // Concurrent isolates can both observe a missing column before one adds it.
-    if (addColumn && isDuplicateColumnError(error)) return;
-    throw error;
+    throw new SchemaInitializationError('Schema not initialised: D1 could not read the schema sentinel.', { cause: error });
   }
 }
 
 async function initialiseSchema(database: D1Database): Promise<void> {
-  for (const statement of migrationStatements) {
-    try {
-      await applyStatement(database, statement.sql);
-    } catch (error) {
-      throw new SchemaInitializationError(
-        `Schema not initialised: failed to apply "${statement.file}" from drizzle/. Check the D1 binding and committed migration.`,
-        { cause: error },
-      );
-    }
+  if (await schemaIsPresent(database)) return;
+
+  const addColumns = migrationStatements.flatMap((statement) => {
+    const match = statement.sql.match(addColumnPattern);
+    return match ? [{ table: match[1], column: match[2] }] : [];
+  });
+  let columnChecks: Array<D1Result<{ name: string }>>;
+  try {
+    columnChecks = await database.batch(addColumns.map(({ table }) =>
+      database.prepare(`PRAGMA table_info(${quoteIdentifier(table)})`),
+    )) as Array<D1Result<{ name: string }>>;
+  } catch (error) {
+    throw new SchemaInitializationError('Schema not initialised: D1 could not inspect existing migration columns.', { cause: error });
+  }
+
+  const existingColumns = new Set(addColumns.flatMap(({ table }, index) =>
+    columnChecks[index].results.map((item) => `${table}.${item.name}`),
+  ));
+  const statementsToApply = migrationStatements.filter((statement) => {
+    // D1 owns runtime PRAGMA policy, and its client API does not support every
+    // PRAGMA accepted by local SQLite. They are not part of the application schema.
+    if (/^PRAGMA/i.test(statement.sql)) return false;
+    const addColumn = statement.sql.match(addColumnPattern);
+    return !addColumn || !existingColumns.has(`${addColumn[1]}.${addColumn[2]}`);
+  });
+
+  try {
+    await database.batch(statementsToApply.map((statement) => database.prepare(statement.sql)));
+  } catch (error) {
+    // Concurrent cold isolates can both miss the sentinel before one applies
+    // the complete batch. Accept the loser only after the winner's sentinel exists.
+    if (isDuplicateColumnError(error) && await schemaIsPresent(database)) return;
+    throw new SchemaInitializationError(
+      'Schema not initialised: failed to apply the committed drizzle migrations. Check the D1 binding and committed migration.',
+      { cause: error },
+    );
   }
 
   let existing: D1Result<{ name: string }>;
@@ -89,7 +109,7 @@ async function initialiseSchema(database: D1Database): Promise<void> {
   if (missing) throw new SchemaInitializationError(`Schema not initialised: table "${missing}" missing after applying drizzle/*.sql.`);
 }
 
-/** Applies the committed migrations once per Worker isolate, then verifies every declared table. */
+/** Returns after one sentinel read, or batches migrations and verifies tables when absent. */
 export function ensureSchema(database: D1Database): Promise<void> {
   schemaPromise ??= initialiseSchema(database);
   return schemaPromise;
