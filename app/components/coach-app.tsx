@@ -92,6 +92,9 @@ const nav: Array<{ id: Screen; label: string; icon: IconType }> = [
 
 const pathFor = (screen: Screen) => screen === "dashboard" ? "/" : `/${screen}`;
 const formatTime = (seconds: number) => `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.max(0, seconds % 60).toString().padStart(2, "0")}`;
+const missingScoreMessage = (section: string) => section === "speaking"
+  ? "Unavailable until speech feedback is configured."
+  : `Complete scored ${section} work.`;
 const json = async <T,>(response: Response): Promise<T> => {
   const body = await response.text();
   if (!body.trim()) return {} as T;
@@ -116,6 +119,7 @@ export default function CoachApp({ user, initialScreen }: Props) {
   const [largerText, setLargerText] = useState(false);
   const [scores, setScores] = useState<ScorePayload>({ prediction: null, snapshots: [], accuracy: [] });
   const [scoreLoading, setScoreLoading] = useState(Boolean(user));
+  const [profileLoading, setProfileLoading] = useState(Boolean(user));
 
   const refreshScores = useCallback(async () => {
     if (!user) { setScoreLoading(false); return; }
@@ -130,13 +134,16 @@ export default function CoachApp({ user, initialScreen }: Props) {
 
   useEffect(() => { void refreshScores(); }, [refreshScores]);
   useEffect(() => {
-    if (!user) return;
+    if (!user) { setProfileLoading(false); return; }
     void (async () => {
       try {
         const response = await fetch("/api/profile", { cache: "no-store" });
-        const data = await json<{ state?: SavedState | null; error?: string }>(response);
+        const data = await json<{ state?: SavedState | null; hasLearningEvidence?: boolean; error?: string }>(response);
         if (!response.ok) { setError(data.error ?? "Preferences could not be loaded."); return; }
-        if (!data.state) return;
+        if (!data.state) {
+          if (initialScreen === "dashboard" && !data.hasLearningEvidence) window.location.assign("/onboarding");
+          return;
+        }
         setTargetScore(typeof data.state.targetScore === "number" ? data.state.targetScore : null);
         if (typeof data.state.weeklyHours === "number") setWeeklyHours(data.state.weeklyHours);
         if (data.state.supportLanguage) setSupportLanguage(data.state.supportLanguage);
@@ -145,8 +152,9 @@ export default function CoachApp({ user, initialScreen }: Props) {
         setExtendedTimer(Boolean(data.state.extendedTimer));
         setLargerText(Boolean(data.state.largerText));
       } catch { setError("Preferences could not be loaded."); }
+      finally { setProfileLoading(false); }
     })();
-  }, [user]);
+  }, [initialScreen, user]);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3200);
@@ -154,7 +162,7 @@ export default function CoachApp({ user, initialScreen }: Props) {
   }, [toast]);
 
   const content = initialScreen === "dashboard" ? (
-    <Dashboard prediction={scores.prediction} loading={scoreLoading} target={targetScore} user={user} />
+    <Dashboard prediction={scores.prediction} loading={scoreLoading || profileLoading} target={targetScore} user={user} />
   ) : initialScreen === "plan" ? (
     <StudyPlanScreen signedIn={Boolean(user)} />
   ) : initialScreen === "learn" ? (
@@ -230,7 +238,7 @@ function Dashboard({ prediction, loading, target, user }: { prediction: Predicti
         <div><p className="text-[9px] font-black tracking-widest text-[#87928f]">CURRENT PREDICTION</p>{hasTotal ? <><strong className="font-[family-name:var(--font-display)] text-5xl">{prediction.total}<small className="text-sm text-[#6f7d79]">/{TOTAL_MAX}</small></strong><p className="mt-2 text-xs font-bold text-[#2b7a68]">Confidence range: {prediction.confidence![0]}–{prediction.confidence![1]}</p></> : <><strong className="font-[family-name:var(--font-display)] text-5xl">—</strong><p className="mt-2 text-xs font-bold text-[#2b7a68]">A total appears after every section has scored evidence.</p></>}<p className="text-[9px] text-[#87928f]">Unofficial estimate · Not produced, reviewed, or endorsed by ETS</p></div>
         <div className="rounded-xl border border-[#dce2de] bg-white/60 p-5"><span className="text-xs text-[#6f7d79]">Target</span><strong className="block text-2xl">{target ?? "Not set"}{target !== null && <small className="text-xs text-[#6f7d79]">/{TOTAL_MAX}</small>}</strong><span className="text-[10px] text-[#6f7d79]">Based on {prediction.evidenceCount} scored evidence points</span></div>
       </Card>
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">{sections.map(([name, item]) => <Card key={name} className="p-4"><span className="text-[11px] font-bold capitalize text-[#596662]">{name}</span><strong className="my-2 block text-2xl">{item.score ?? "—"}{item.score !== null && <small className="text-[10px] text-[#87928f]">/{SECTION_MAX}</small>}</strong><p className="m-0 text-[9px] text-[#6f7d79]">{item.confidence ? `Range ${item.confidence[0]}–${item.confidence[1]} · ${item.evidenceCount} items` : "Not enough evidence"}</p></Card>)}</div>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">{sections.map(([name, item]) => <Card key={name} className="p-4"><span className="text-[11px] font-bold capitalize text-[#596662]">{name}</span><strong className="my-2 block text-2xl">{item.score ?? "—"}{item.score !== null && <small className="text-[10px] text-[#87928f]">/{SECTION_MAX}</small>}</strong><p className="m-0 text-[9px] text-[#6f7d79]">{item.confidence ? `Range ${item.confidence[0]}–${item.confidence[1]} · ${item.evidenceCount} items` : missingScoreMessage(name)}</p></Card>)}</div>
       <Card className="mt-4 p-6"><h2 className="text-lg font-bold">What to work on next</h2>{prediction.drivers.length ? <div className="mt-4 grid gap-3 sm:grid-cols-3">{prediction.drivers.slice(0, 3).map((driver) => <div key={`${driver.section}-${driver.skill}`} className="rounded-xl bg-[#f6f7f4] p-4"><span className="text-[9px] uppercase text-[#87928f]">{driver.section}</span><strong className="block text-sm">{driver.skill.replaceAll("_", " ")}</strong><small className="text-[#6f7d79]">Mastery {Math.round(driver.mastery * 100)}% from {driver.attempts} attempts</small></div>)}</div> : <p className="text-xs text-[#6f7d79]">Complete more skill-tagged practice to reveal specific priorities.</p>}</Card>
     </>}
   </>;
@@ -403,7 +411,7 @@ function DiagnosticRecorder({ prompt, onCaptured, captured }: { prompt: string; 
 
 function DiagnosticResult({ result }: { result: { prediction: Prediction; priorities: Array<Record<string, unknown>>; strengths: Array<Record<string, unknown>> } }) {
   const hasTotal = result.prediction.total !== null && result.prediction.confidence !== null;
-  return <><Header eyebrow="DIAGNOSTIC COMPLETE" title={hasTotal ? "Your baseline is ready" : "Your scored evidence is saved"} text={hasTotal ? "The dashboard reads this same persisted prediction." : "Unscored sections stay unavailable instead of being counted as zero."} /><Card className="p-6 sm:p-8"><div className="rounded-2xl bg-[#eff6f2] p-6 text-center"><span className="text-[9px] font-black tracking-widest text-[#648078]">ESTIMATED TOTAL</span>{hasTotal ? <><strong className="my-2 block text-5xl">{result.prediction.total}<small className="text-sm text-[#6f7d79]">/{TOTAL_MAX}</small></strong><span className="text-xs text-[#2b7a68]">Range {result.prediction.confidence![0]}–{result.prediction.confidence![1]}</span></> : <><strong className="my-2 block text-5xl">—</strong><span className="text-xs text-[#2b7a68]">A total needs scored evidence from all four sections.</span></>}</div><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(result.prediction.sections).map(([name, section]) => <div key={name} className="rounded-xl border border-[#e2e7e3] p-3"><span className="text-[9px] capitalize text-[#6f7d79]">{name}</span><strong className="block text-xl">{section.score === null ? "—" : `${section.score}/${SECTION_MAX}`}</strong><small className="text-[#87928f]">{section.score === null ? "Not enough evidence" : `${section.evidenceCount} evidence points`}</small></div>)}</div><div className="mt-6 grid gap-4 sm:grid-cols-2"><SkillList title="Strongest abilities" rows={result.strengths} /><SkillList title="Top priorities" rows={result.priorities} /></div><Link href="/" className="mt-6 inline-flex rounded-xl bg-[#174f47] px-4 py-3 text-xs font-bold text-white">Open dashboard <ArrowRight className="ml-2" size={14} /></Link><p className="mt-5 text-[9px] text-[#87928f]">Unofficial estimate · Not produced, reviewed, or endorsed by ETS</p></Card></>;
+  return <><Header eyebrow="DIAGNOSTIC COMPLETE" title={hasTotal ? "Your baseline is ready" : "Your scored evidence is saved"} text={hasTotal ? "The dashboard reads this same persisted prediction." : "Unscored sections stay unavailable instead of being counted as zero."} /><Card className="p-6 sm:p-8"><div className="rounded-2xl bg-[#eff6f2] p-6 text-center"><span className="text-[9px] font-black tracking-widest text-[#648078]">ESTIMATED TOTAL</span>{hasTotal ? <><strong className="my-2 block text-5xl">{result.prediction.total}<small className="text-sm text-[#6f7d79]">/{TOTAL_MAX}</small></strong><span className="text-xs text-[#2b7a68]">Range {result.prediction.confidence![0]}–{result.prediction.confidence![1]}</span></> : <><strong className="my-2 block text-5xl">—</strong><span className="text-xs text-[#2b7a68]">A total needs scored evidence from all four sections.</span></>}</div><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{Object.entries(result.prediction.sections).map(([name, section]) => <div key={name} className="rounded-xl border border-[#e2e7e3] p-3"><span className="text-[9px] capitalize text-[#6f7d79]">{name}</span><strong className="block text-xl">{section.score === null ? "—" : `${section.score}/${SECTION_MAX}`}</strong><small className="text-[#87928f]">{section.score === null ? missingScoreMessage(name) : `${section.evidenceCount} evidence points`}</small></div>)}</div><div className="mt-6 grid gap-4 sm:grid-cols-2"><SkillList title="Strongest abilities" rows={result.strengths} /><SkillList title="Top priorities" rows={result.priorities} /></div><Link href="/" className="mt-6 inline-flex rounded-xl bg-[#174f47] px-4 py-3 text-xs font-bold text-white">Open dashboard <ArrowRight className="ml-2" size={14} /></Link><p className="mt-5 text-[9px] text-[#87928f]">Unofficial estimate · Not produced, reviewed, or endorsed by ETS</p></Card></>;
 }
 function SkillList({ title, rows }: { title: string; rows: Array<Record<string, unknown>> }) { return <div><h3 className="text-sm font-bold">{title}</h3>{rows.length ? <ul className="space-y-2 text-xs text-[#596662]">{rows.map((row) => <li key={`${row.section}-${row.skill}`}>{String(row.section)} · {String(row.skill).replaceAll("_", " ")}</li>)}</ul> : <p className="text-xs text-[#6f7d79]">Complete more scored items to identify this reliably.</p>}</div>; }
 

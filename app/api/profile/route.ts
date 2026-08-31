@@ -35,12 +35,16 @@ export async function GET(request: Request) {
       { status: 401 },
     );
   await upsertUser(user);
-  const row = await env.DB.prepare(
-    "SELECT value_json FROM settings WHERE user_id = ? AND key = ?",
-  )
-    .bind(user.id, "coach-state")
-    .first<{ value_json: string }>();
-  return Response.json({ state: row ? JSON.parse(row.value_json) : null });
+  const [row, learningEvidence] = await Promise.all([
+    env.DB.prepare("SELECT value_json FROM settings WHERE user_id = ? AND key = ?")
+      .bind(user.id, "coach-state").first<{ value_json: string }>(),
+    env.DB.prepare("SELECT id FROM responses WHERE user_id = ? LIMIT 1")
+      .bind(user.id).first<{ id: string }>(),
+  ]);
+  return Response.json({
+    state: row ? JSON.parse(row.value_json) : null,
+    hasLearningEvidence: Boolean(learningEvidence),
+  });
 }
 
 export async function PUT(request: Request) {

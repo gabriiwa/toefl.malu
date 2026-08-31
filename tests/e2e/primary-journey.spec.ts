@@ -9,14 +9,59 @@ async function signedInClient() {
   return client;
 }
 
-test('a clean account has an honest empty state and persists a practice mistake', async ({ browser }) => {
-  const context = await browser.newContext();
+test('a new student completes the first-run study journey without fabricated scores', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const context = await browser.newContext({ permissions: ['microphone'] });
   const page = await context.newPage();
   await page.goto('/signin-with-chatgpt?return_to=/');
   await page.waitForURL('/');
   await page.request.delete('/api/account');
-  await page.reload();
-  await expect(page.getByText('No estimate yet — take the diagnostic to set your baseline')).toBeVisible();
+  await page.goto('/');
+  await page.waitForURL('/onboarding');
+  await expect(page.getByRole('heading', { name: 'Build your starting plan' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Desired score').fill('100');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Create my plan' }).click();
+  await page.waitForURL('/diagnostic');
+
+  const diagnosticResponse = await page.request.get('/api/questions?mode=diagnostic');
+  const diagnostic = await diagnosticResponse.json() as { questions: Array<{
+    taskType: string; chunks?: string[]; options?: Array<{ id: string }>;
+  }> };
+  await page.getByRole('button', { name: 'Begin diagnostic' }).click();
+  for (let index = 0; index < diagnostic.questions.length; index += 1) {
+    const item = diagnostic.questions[index];
+    await expect(page.getByText(`Item ${index + 1} of ${diagnostic.questions.length}`, { exact: false })).toBeVisible();
+    if (item.options?.length) {
+      await page.getByRole('radio').first().check();
+    } else if (item.chunks?.length) {
+      for (const chunk of item.chunks) await page.getByRole('button', { name: chunk, exact: true }).click();
+    } else if (item.taskType === 'Take an Interview') {
+      await page.getByRole('button', { name: 'Record response' }).click();
+      await page.waitForTimeout(800);
+      await page.getByRole('button', { name: 'Stop' }).click();
+      await expect(page.getByText('Recording captured.')).toBeVisible();
+    } else {
+      await page.getByPlaceholder('Write your response…').fill('This response explains the situation clearly, gives a specific relevant example, and proposes a practical next step for everyone involved.');
+    }
+    await page.getByRole('button', { name: index === diagnostic.questions.length - 1 ? 'Finish diagnostic' : 'Save and continue' }).click();
+  }
+
+  await expect(page.getByRole('heading', { name: 'Your scored evidence is saved' })).toBeVisible();
+  await expect(page.getByText('A total needs scored evidence from all four sections.')).toBeVisible();
+  for (const sectionName of ['reading', 'listening', 'writing']) {
+    const card = page.getByText(sectionName, { exact: true }).locator('..');
+    await expect(card.getByText('—', { exact: true })).toHaveCount(0);
+  }
+  const speakingCard = page.getByText('speaking', { exact: true }).locator('..');
+  await expect(speakingCard.getByText('—', { exact: true })).toBeVisible();
+  await expect(speakingCard.getByText('Unavailable until speech feedback is configured.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Open dashboard' }).click();
+  await page.waitForURL('/');
+  await expect(page.getByText('A total appears after every section has scored evidence.')).toBeVisible();
+  await expect(page.getByText('100/120')).toBeVisible();
 
   const questionPromise = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -34,10 +79,16 @@ test('a clean account has an honest empty state and persists a practice mistake'
   await page.getByRole('button', { name: new RegExp(`^${wrong.toUpperCase()}`) }).click();
   await page.getByRole('button', { name: 'Submit answer' }).click();
   await expect(page.getByText('Review this distinction')).toBeVisible();
-  await page.goto('/mistakes');
-  await expect(page.getByText(source?.prompt ?? '')).toBeVisible();
-  await page.reload();
-  await expect(page.getByText(source?.prompt ?? '')).toBeVisible();
+
+  await page.goto('/speaking');
+  await expect(page.getByRole('heading', { name: 'Listen & Repeat' })).toBeVisible();
+  await page.getByRole('button', { name: 'Test microphone' }).click();
+  await page.getByRole('button', { name: 'Start recording' }).click();
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  await expect(page.getByRole('alert')).toContainText('Speech-to-text is not configured');
+  await expect(page.getByText('Transcribing your recording…')).toHaveCount(0);
+  await expect(page.getByText('Feedback unavailable until a real transcription is produced.')).toBeVisible();
   await context.close();
 });
 
@@ -59,6 +110,28 @@ test('a plain-text 500 shows a practice error instead of a permanent spinner', a
   await expect(page.getByRole('alert')).toContainText('Practice question could not be loaded.');
   await expect(page.getByText('Selecting your next question…')).toHaveCount(0);
   await context.close();
+});
+
+test('saved learning evidence keeps a returning student on the dashboard without profile settings', async ({ browser }) => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const practice = questionBank.find((item) => item.options?.length === 4);
+  expect(practice).toBeTruthy();
+  const saved = await client.post('/api/responses', { data: {
+    questionId: practice!.id,
+    answer: practice!.correctAnswer,
+    timeSpentSeconds: 10,
+  } });
+  expect(saved.ok()).toBeTruthy();
+
+  const context = await browser.newContext({ storageState: await client.storageState() });
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.waitForTimeout(1_000);
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('heading', { name: /Good morning/ })).toBeVisible();
+  await context.close();
+  await client.dispose();
 });
 
 test('different diagnostic answers persist section evidence and generate a visible study plan', async ({ browser }) => {
