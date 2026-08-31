@@ -48,7 +48,8 @@ export const diagnostic2026: TestBlueprint = {
     { section: 'listening', approximateMinutes: 10, approximateItems: 3, modules: [
       { taskType: 'academic-talk', itemRange: [3, 3], difficultyMix: mix, replayLimit: 0 },
     ] },
-    { section: 'writing', approximateMinutes: 8, approximateItems: 2, modules: [
+    { section: 'writing', approximateMinutes: 9, approximateItems: 3, modules: [
+      { taskType: 'build-a-sentence', itemRange: [1, 1], difficultyMix: mix },
       { taskType: 'email', itemRange: [2, 2], difficultyMix: mix },
     ] },
     { section: 'speaking', approximateMinutes: 7, approximateItems: 2, modules: [

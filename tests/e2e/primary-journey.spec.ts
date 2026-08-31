@@ -67,7 +67,7 @@ test('different diagnostic answers persist section evidence and generate a visib
 
   const bankResponse = await high.get('/api/questions?mode=diagnostic');
   expect(bankResponse.ok()).toBeTruthy();
-  const bank = await bankResponse.json() as { blueprint: { id: string }; questions: Array<{ id: string; section: string; options?: Array<{ id: string }> }> };
+  const bank = await bankResponse.json() as { blueprint: { id: string }; questions: Array<{ id: string; section: string; chunks?: string[]; options?: Array<{ id: string }> }> };
   expect(bank.blueprint.id).toBe(diagnostic2026.id);
   expect(bank.questions.map((item) => item.id)).toEqual(selectBlueprintPool(diagnostic2026, questionBank).map((item) => item.id));
 
@@ -79,7 +79,9 @@ test('different diagnostic answers persist section evidence and generate a visib
       const source = questionBank.find((question) => question.id === item.id);
       const answer = item.options?.length
         ? correct ? source?.correctAnswer : item.options.find((option) => option.id !== source?.correctAnswer)?.id
-        : 'This developed response addresses the situation with a clear explanation, a specific example, and a practical next step for the people involved.';
+        : item.chunks?.length
+          ? correct ? source?.correctAnswer : [...item.chunks].reverse().join(' ')
+          : 'This developed response addresses the situation with a clear explanation, a specific example, and a practical next step for the people involved.';
       const response = await client.post('/api/responses', { data: { questionId: item.id, answer, attemptId, timeSpentSeconds: 30 } });
       expect(response.ok(), `${item.id}: ${await response.text()}`).toBeTruthy();
     }
@@ -91,7 +93,7 @@ test('different diagnostic answers persist section evidence and generate a visib
     } }).prediction;
     expect(prediction.total).toBeNull();
     expect(prediction.sections.speaking.score).toBeNull();
-    expect(prediction.sections.writing.score).toBeNull();
+    expect(prediction.sections.writing.score).not.toBeNull();
     const scores = await client.get('/api/scores');
     expect((await scores.json() as { snapshots: unknown[] }).snapshots).toEqual([]);
     return (prediction.sections.reading.score ?? 0) + (prediction.sections.listening.score ?? 0);

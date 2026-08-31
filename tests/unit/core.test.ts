@@ -113,6 +113,7 @@ describe('content contracts', () => {
     for (const section of diagnostic2026.sections) {
       expect(selected.filter((item) => item.section.toLowerCase() === section.section)).toHaveLength(section.approximateItems);
     }
+    expect(selected.some((item) => item.taskType === 'Build a Sentence')).toBe(true);
   });
 });
 
