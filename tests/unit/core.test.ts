@@ -4,7 +4,7 @@ import { globSync } from 'node:fs';
 import { predictedSections, rawAccuracyToSectionScore, sectionConfidence, totalConfidence, totalScore, validateTarget } from '@/lib/scoring';
 import { selectAdaptiveQuestion } from '@/lib/adaptive';
 import { generateStudyPlan } from '@/lib/study-plan';
-import { tickTimer, timerWarning } from '@/lib/timer';
+import { elapsedSecondsSince, tickTimer, timerWarning } from '@/lib/timer';
 import { canAccessRecording, isActionAllowed, recoverAutosave } from '@/lib/simulation';
 import { speakingEvaluationSchema, writingEvaluationSchema } from '@/lib/ai/schemas';
 import { assertEvidenceGrounded, AiValidationError } from '@/lib/ai/verify-evidence';
@@ -17,6 +17,7 @@ import { selectRotatingItem } from '@/lib/rotation';
 import { lessonLibrary } from '@/content/lessons';
 import { migrationStatements, schemaInventory } from '@/lib/server/schema';
 import { DAILY_PROVIDER_LIMIT, secondsUntilNextUtcDay } from '@/lib/rate-limit';
+import { formatSkillLabel } from '@/lib/skill-labels';
 
 describe('differential score calculations', () => {
   it('produces materially different scores for different accuracy', () => {
@@ -53,6 +54,13 @@ describe('provider spending limits', () => {
       expect(source).toContain('consumeDailyRateLimit');
       expect(source).toContain('limit reached. It resets tomorrow.');
     }
+  });
+
+  it('keeps tutor reasoning low and rejects incomplete Gemini replies', () => {
+    const providerSource = readFileSync('lib/ai/providers.ts', 'utf8');
+    expect(providerSource).toContain("generation_config: { thinking_level: 'low' }");
+    expect(providerSource).toContain("requireCompletedInteraction(interaction, 'tutor request')");
+    expect(providerSource).not.toContain('max_output_tokens: 500');
   });
 });
 
@@ -223,6 +231,15 @@ describe('server-supporting pure contracts', () => {
   it('expires timers and changes warnings as time falls', () => {
     expect(tickTimer({ remainingSeconds: 1, running: true, expired: false }, 2)).toEqual({ remainingSeconds: 0, running: false, expired: true });
     expect(timerWarning(300)).not.toBe(timerWarning(60));
+    expect(elapsedSecondsSince(0, 10_000)).toBe(0);
+    expect(elapsedSecondsSince(1_000, 11_000)).toBe(10);
+    expect(elapsedSecondsSince(1_000, 10_000_000)).toBe(7_200);
+  });
+  it('turns internal skill identifiers into student-facing labels', () => {
+    expect(formatSkillLabel('r_main_idea')).toBe('Main Idea');
+    expect(formatSkillLabel('l_response_intent')).toBe('Response Intent');
+    expect(formatSkillLabel('w_email_task')).toBe('Email Task');
+    expect(formatSkillLabel('s_word_accuracy')).toBe('Word Accuracy');
   });
   it('enforces strict actions and owner isolation', () => {
     expect(isActionAllowed('reRecord', true)).toBe(false); expect(isActionAllowed('reRecord', false)).toBe(true);

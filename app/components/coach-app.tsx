@@ -41,7 +41,8 @@ import {
 } from "lucide-react";
 import type { SpeakingEvaluation, WritingEvaluation } from "@/lib/ai/schemas";
 import { validateTarget } from "@/lib/scoring";
-import { timerWarning } from "@/lib/timer";
+import { formatSkillLabel } from "@/lib/skill-labels";
+import { elapsedSecondsSince, timerWarning } from "@/lib/timer";
 import { LearnScreen, StudyPlanScreen } from "./learning-screens";
 
 export type Screen =
@@ -246,7 +247,7 @@ function Dashboard({ prediction, loading, target, user }: { prediction: Predicti
         <div className="rounded-xl border border-[#dce2de] bg-white/60 p-5"><span className="text-xs text-[#6f7d79]">Target</span><strong className="block text-2xl">{target ?? "Not set"}{target !== null && <small className="text-xs text-[#6f7d79]">/{TOTAL_MAX}</small>}</strong><span className="text-[10px] text-[#6f7d79]">Based on {prediction.evidenceCount} scored evidence points</span></div>
       </Card>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">{sections.map(([name, item]) => <Card key={name} className="p-4"><span className="text-[11px] font-bold capitalize text-[#596662]">{name}</span><strong className="my-2 block text-2xl">{item.score ?? "—"}{item.score !== null && <small className="text-[10px] text-[#87928f]">/{SECTION_MAX}</small>}</strong><p className="m-0 text-[9px] text-[#6f7d79]">{item.confidence ? `Range ${item.confidence[0]}–${item.confidence[1]} · ${item.evidenceCount} items` : missingScoreMessage(name)}</p></Card>)}</div>
-      <Card className="mt-4 p-6"><h2 className="text-lg font-bold">What to work on next</h2>{prediction.drivers.length ? <div className="mt-4 grid gap-3 sm:grid-cols-3">{prediction.drivers.slice(0, 3).map((driver) => <div key={`${driver.section}-${driver.skill}`} className="rounded-xl bg-[#f6f7f4] p-4"><span className="text-[9px] uppercase text-[#87928f]">{driver.section}</span><strong className="block text-sm">{driver.skill.replaceAll("_", " ")}</strong><small className="text-[#6f7d79]">Mastery {Math.round(driver.mastery * 100)}% from {driver.attempts} attempts</small></div>)}</div> : <p className="text-xs text-[#6f7d79]">Complete more skill-tagged practice to reveal specific priorities.</p>}</Card>
+      <Card className="mt-4 p-6"><h2 className="text-lg font-bold">What to work on next</h2>{prediction.drivers.length ? <div className="mt-4 grid gap-3 sm:grid-cols-3">{prediction.drivers.slice(0, 3).map((driver) => <div key={`${driver.section}-${driver.skill}`} className="rounded-xl bg-[#f6f7f4] p-4"><span className="text-[9px] uppercase text-[#87928f]">{driver.section}</span><strong className="block text-sm">{formatSkillLabel(driver.skill)}</strong><small className="text-[#6f7d79]">Mastery {Math.round(driver.mastery * 100)}% from {driver.attempts} attempts</small></div>)}</div> : <p className="text-xs text-[#6f7d79]">Complete more skill-tagged practice to reveal specific priorities.</p>}</Card>
     </>}
   </>;
 }
@@ -354,7 +355,7 @@ function Diagnostic({ signedIn, onProgress, setError }: { signedIn: boolean; onP
         const bank = await loadQuestions();
         const blueprint = String(activeData.attempt.blueprint_id ?? activeData.attempt.blueprintId ?? "");
         if (blueprint !== bank.blueprintId) return;
-        const id = String(activeData.attempt.id); setAttemptId(id); setStarted(true);
+        const id = String(activeData.attempt.id); setAttemptId(id); setStarted(true); startedAt.current = Date.now();
         const savedResponse = await fetch(`/api/responses?attemptId=${encodeURIComponent(id)}`, { cache: "no-store" });
         const saved = await json<{ responses?: Array<{ question_id: string }> }>(savedResponse);
         const answered = new Set(saved.responses?.map((item) => item.question_id) ?? []);
@@ -376,7 +377,7 @@ function Diagnostic({ signedIn, onProgress, setError }: { signedIn: boolean; onP
     const question = questions[index]; if (!question || !answer.trim()) return;
     setSaving(true);
     try {
-      const response = await fetch("/api/responses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ questionId: question.id, answer, attemptId, timeSpentSeconds: Math.round((Date.now() - startedAt.current) / 1000) }) });
+      const response = await fetch("/api/responses", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ questionId: question.id, answer, attemptId, timeSpentSeconds: elapsedSecondsSince(startedAt.current) }) });
       const data = await json<{ error?: string }>(response); if (!response.ok) throw new Error(data.error ?? "Response could not be saved.");
       if (index < questions.length - 1) { setIndex(index + 1); setAnswer(""); startedAt.current = Date.now(); }
       else {

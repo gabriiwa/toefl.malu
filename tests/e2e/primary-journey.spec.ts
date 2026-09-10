@@ -208,6 +208,29 @@ test('different diagnostic answers persist section evidence and generate a visib
   await high.dispose();
 });
 
+test('a resumed diagnostic accepts the next answer after a page reload', async ({ browser }) => {
+  const client = await signedInClient();
+  await client.delete('/api/account');
+  const bankResponse = await client.get('/api/questions?mode=diagnostic');
+  const bank = await bankResponse.json() as { blueprint: { id: string } };
+  const started = await client.post('/api/tests', { data: { action: 'start', blueprintId: bank.blueprint.id, strict: false } });
+  expect(started.ok()).toBeTruthy();
+
+  const context = await browser.newContext({ storageState: await client.storageState() });
+  const page = await context.newPage();
+  await page.goto('/diagnostic');
+  await expect(page.getByText(/Item 1 of/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Item 1 of/)).toBeVisible();
+  await page.getByRole('radio').first().check();
+  const saved = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/responses' && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  expect((await saved).status()).toBe(201);
+  await expect(page.getByText(/Item 2 of/)).toBeVisible();
+  await context.close();
+  await client.dispose();
+});
+
 test('strict attempt survives reload and locks the tutor on the server', async () => {
   const client = await signedInClient();
   await client.delete('/api/account');

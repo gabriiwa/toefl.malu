@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeBase64, interactionAudio, interactionText, interactionWords, type GeminiInteraction } from '@/lib/ai/gemini-api';
+import { decodeBase64, interactionAudio, interactionText, interactionWords, requireCompletedInteraction, type GeminiInteraction } from '@/lib/ai/gemini-api';
 
 describe('Gemini interaction parsing', () => {
   const interaction: GeminiInteraction = {
@@ -31,5 +31,10 @@ describe('Gemini interaction parsing', () => {
     };
     expect(interactionAudio(audioInteraction)?.mime_type).toBe('audio/mp3');
     expect([...new Uint8Array(decodeBase64('AQID'))]).toEqual([1, 2, 3]);
+  });
+
+  it('rejects incomplete interactions instead of displaying truncated text', () => {
+    expect(() => requireCompletedInteraction({ status: 'incomplete', steps: interaction.steps }, 'tutor request')).toThrow('incomplete');
+    expect(() => requireCompletedInteraction(interaction, 'tutor request')).not.toThrow();
   });
 });

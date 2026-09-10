@@ -19,6 +19,7 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { formatSkillLabel } from "@/lib/skill-labels";
 import { lessonLibrary, type Lesson, type LessonSection } from "@/content/lessons";
 import type { StudyPlanDay } from "@/lib/study-plan";
 
@@ -54,9 +55,6 @@ function Card({ children, className = "" }: { children: ReactNode; className?: s
 }
 function primaryLink(href: string, children: ReactNode) {
   return <a href={href} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174f47] px-4 py-3 text-xs font-extrabold text-white shadow-[0_7px_18px_rgba(23,79,71,.15)]">{children}</a>;
-}
-function prettySkill(value: string) {
-  return value.replace(/^[rlsw]_/, "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 function duration(minutes: number) {
   const hours = Math.floor(minutes / 60);
@@ -110,11 +108,11 @@ export function StudyPlanScreen({ signedIn }: { signedIn: boolean }) {
       <Card className="p-5 sm:p-7">
         <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-center"><div><h2 className="font-[family-name:var(--font-display)] text-lg font-bold">Generated {readableDate(plan.startDate)}</h2><p className="m-0 text-[10px] text-[#87928f]">{plan.days.length} study days · version {plan.version}</p></div><span className="text-xs font-bold text-[#52615d]">{duration(totalMinutes)} planned</span></div>
         <div className="space-y-3">{plan.days.map((item, index) => <div key={`${item.day}-${index}`} className="rounded-xl border border-[#e7ebe8] p-4">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-start gap-4"><span className="grid min-w-14 place-items-center rounded-lg bg-[#f3f6f3] px-2 py-2 text-center"><small className="text-[8px] font-black tracking-wider text-[#87928f]">{item.day.slice(0, 3).toUpperCase()}</small><strong className="text-sm">{item.minutes}m</strong></span><div><span className="text-[9px] font-black uppercase tracking-wider text-[#87928f]">{item.focus.section}</span><h3 className="m-0 text-sm font-bold">{prettySkill(item.focus.skill)}</h3><p className="m-0 text-[10px] text-[#6f7d79]">Saved mastery baseline · {Math.round(item.focus.mastery * 100)}%</p></div></div><a href={activityHref("Adaptive practice", item.focus.section)} aria-label={`Start ${item.day} session`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174f47] px-3 py-2.5 text-xs font-bold text-white"><Play size={13} /> Start</a></div>
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-start gap-4"><span className="grid min-w-14 place-items-center rounded-lg bg-[#f3f6f3] px-2 py-2 text-center"><small className="text-[8px] font-black tracking-wider text-[#87928f]">{item.day.slice(0, 3).toUpperCase()}</small><strong className="text-sm">{item.minutes}m</strong></span><div><span className="text-[9px] font-black uppercase tracking-wider text-[#87928f]">{item.focus.section}</span><h3 className="m-0 text-sm font-bold">{formatSkillLabel(item.focus.skill)}</h3><p className="m-0 text-[10px] text-[#6f7d79]">Saved mastery baseline · {Math.round(item.focus.mastery * 100)}%</p></div></div><a href={activityHref("Adaptive practice", item.focus.section)} aria-label={`Start ${item.day} session`} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#174f47] px-3 py-2.5 text-xs font-bold text-white"><Play size={13} /> Start</a></div>
           <div className="mt-3 flex flex-wrap gap-2">{item.activities.map((activity) => <a key={activity} href={activityHref(activity, item.focus.section)} className="inline-flex items-center gap-1.5 rounded-lg bg-[#f3f6f3] px-2.5 py-2 text-[10px] font-bold text-[#52615d]"><Check size={12} />{activity}<ChevronRight size={12} /></a>)}</div>
         </div>)}</div>
       </Card>
-      <aside className="space-y-4"><Card className="p-5"><p className="mb-2 text-[9px] font-black tracking-widest text-[#87928f]">PLAN LOGIC</p><h3 className="font-bold">Why this schedule?</h3><p className="mt-3 text-xs leading-5 text-[#6f7d79]">The generator orders your lowest saved mastery areas first, then spreads the weekly workload across your preferred days.{weakest ? ` ${prettySkill(weakest.skill)} in ${weakest.section} is the lowest priority baseline in this plan.` : ""}</p></Card><Card className="p-5"><div className="flex items-center gap-3"><Clock3 className="text-[#2b7a68]" size={22} /><div><strong className="text-sm">{duration(totalMinutes)} scheduled</strong><p className="m-0 text-[10px] text-[#6f7d79]">Across {plan.days.length} focused sessions</p></div></div></Card><Card className="p-5"><p className="text-[9px] font-black tracking-widest text-[#87928f]">SOURCE</p><p className="mb-0 text-xs text-[#6f7d79]">Generated from your {plan.source} on {readableDate(plan.createdAt)}. A later diagnostic will create a newer plan without rewriting this history.</p></Card></aside>
+      <aside className="space-y-4"><Card className="p-5"><p className="mb-2 text-[9px] font-black tracking-widest text-[#87928f]">PLAN LOGIC</p><h3 className="font-bold">Why this schedule?</h3><p className="mt-3 text-xs leading-5 text-[#6f7d79]">The generator orders your lowest saved mastery areas first, then spreads the weekly workload across your preferred days.{weakest ? ` ${formatSkillLabel(weakest.skill)} in ${weakest.section} is the lowest priority baseline in this plan.` : ""}</p></Card><Card className="p-5"><div className="flex items-center gap-3"><Clock3 className="text-[#2b7a68]" size={22} /><div><strong className="text-sm">{duration(totalMinutes)} scheduled</strong><p className="m-0 text-[10px] text-[#6f7d79]">Across {plan.days.length} focused sessions</p></div></div></Card><Card className="p-5"><p className="text-[9px] font-black tracking-widest text-[#87928f]">SOURCE</p><p className="mb-0 text-xs text-[#6f7d79]">Generated from your {plan.source} on {readableDate(plan.createdAt)}. A later diagnostic will create a newer plan without rewriting this history.</p></Card></aside>
     </div>
   </>;
 }

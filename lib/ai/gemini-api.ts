@@ -38,6 +38,12 @@ export function interactionText(interaction: GeminiInteraction): string {
   return text.trim();
 }
 
+export function requireCompletedInteraction(interaction: GeminiInteraction, operation: string): void {
+  if (interaction.status && interaction.status !== 'completed') {
+    throw new Error(`Gemini ${operation} returned ${interaction.status}`);
+  }
+}
+
 export function interactionAudio(interaction: GeminiInteraction): GeminiContent | undefined {
   return interaction.output_audio
     ?? responseContent(interaction).find((item) => item.type === 'audio' && typeof item.data === 'string');
